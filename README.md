@@ -6,11 +6,20 @@
 
 Неофициальный клиент Яндекс Музыки для **Windows** и **Android**, написанный на Rust.
 
-[Возможности](#возможности) · [Сборка](#сборка) · [Сообщить об ошибке](../../issues/new/choose) · [English](#english)
+[Скачать](../../releases/latest) · [Возможности](#возможности) · [Сборка](#сборка) · [Сообщить об ошибке](../../issues/new/choose) · [English](#english)
 
 </div>
 
-Публичная версия исходников. Проект не связан с Яндексом. Для входа нужен аккаунт Яндекса, для полных версий треков — подписка Плюс. Готовые релизные установщики пока не опубликованы.
+Проект не связан с Яндексом. Для входа нужен аккаунт Яндекса, для полных версий треков — подписка Плюс.
+
+## Установка
+
+Откройте [последний релиз](../../releases/latest) и выберите файл:
+
+- **Windows 10/11 x64:** `yamusic-rs-setup-x64.exe` для установки или `yamusic-rs.exe` для запуска без установки.
+- **Android 8+ ARM64:** `yamusic-rs-arm64-v8a.apk`. Для перехода с тестового APK может потребоваться удалить тестовую сборку; её локальные настройки не сохранятся.
+
+Запустите приложение и подтвердите вход на странице Яндекс ID с помощью кода из приложения.
 
 ## Возможности
 
@@ -61,4 +70,4 @@ Windows защищает токены через DPAPI. На Android токен 
 
 ## English
 
-Unofficial Yandex Music client for Windows and Android, built with Rust and Slint. It supports light, dark and system themes, nine accent presets, custom HEX colors and Material You on supported Android devices. This repository publishes source code; release installers are not yet available. Device-code sign-in requires an authorized OAuth configuration at build time.
+Unofficial Yandex Music client for Windows and Android, built with Rust and Slint. It supports light, dark and system themes, nine accent presets, custom HEX colors and Material You on supported Android devices. Download the installer, portable Windows executable or Android APK from the [latest release](../../releases/latest).
