@@ -41,6 +41,24 @@ jobs:
       - run: cargo clippy --locked --release --all-targets -- -D warnings
       - run: cargo test --locked --release
       - run: cargo build --locked --release
+        env:
+          YAMUSIC_OAUTH_CLIENT_ID: ${{ github.event_name == 'workflow_dispatch' && secrets.YAMUSIC_OAUTH_CLIENT_ID || '' }}
+          YAMUSIC_OAUTH_CLIENT_SECRET: ${{ github.event_name == 'workflow_dispatch' && secrets.YAMUSIC_OAUTH_CLIENT_SECRET || '' }}
+
+      - name: Windows Setup
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([^"]+)"$').Groups[1].Value
+          & $compiler "/DAppVersion=$version" packaging/windows/setup.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: yamusic-rs-setup-x64
+          path: target/windows-installer/yamusic-rs-setup-x64.exe
+          if-no-files-found: error
+          archive: false
 
       - name: SHA-256
         shell: pwsh
