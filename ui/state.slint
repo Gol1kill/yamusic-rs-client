@@ -1,0 +1,677 @@
+
+export enum Page { wave, search, trends, concerts, nonmusic, collection, list, artist, artists, settings, grid, chart, history, landing }
+export enum PlaylistCardAction { play, pin, like, trailer, menu }
+
+export struct PlaylistCardState {
+    pinned: bool,
+    liked: bool,
+    can-like: bool,
+    trailer: bool,
+}
+
+export struct ShortcutItem {
+    title: string,
+    keys: [string],
+}
+
+export struct TrackItem {
+    id: string,
+    title: string,
+    version: string,
+    artists: string,
+    duration: string,
+    cover: image,
+    explicit: bool,
+    best: bool,
+    available: bool,
+    artist-names: [string],
+    shift: int,
+    num: int,
+    date: string,
+    soon: bool,
+}
+
+export struct DiskRow {
+    slot: int,
+    text: string,
+}
+
+export struct AboutLine {
+    title: string,
+    items: [string],
+    ids: [string],
+}
+
+export struct PinItem {
+    title: string,
+    subtitle: string,
+    cover: image,
+    round: bool,
+}
+
+export struct CardItem {
+    title: string,
+    playlist-target: string,
+    subtitle: string,
+    cover: image,
+    round: bool,
+    year: string,
+    likes: string,
+    explicit: bool,
+    cover2: image,
+    cover3: image,
+}
+
+export struct ChartRow {
+    item: TrackItem,
+    pos: string,
+    trend: int,
+}
+
+export struct HistRow {
+    kind: int,
+    y: length,
+    title: string,
+    subtitle: string,
+    label: string,
+    cover: image,
+    round: bool,
+    bg: color,
+    arrow: bool,
+    pos: string,
+    item: TrackItem,
+}
+
+export struct HistTab {
+    title: string,
+    y: length,
+}
+
+export struct LTab {
+    title: string,
+    subtitle: string,
+    cover: image,
+    cover2: image,
+}
+
+export struct LCard {
+    title: string,
+    playlist-target: string,
+    subtitle: string,
+    sub2: string,
+    extra: string,
+    cover: image,
+    cover2: image,
+    cover3: image,
+    round: bool,
+    explicit: bool,
+    likes: string,
+    bg: color,
+    bg2: color,
+    fg: color,
+    month: string,
+    day: string,
+    weekday: string,
+    pos: string,
+    trend: int,
+}
+
+export struct LBlock {
+    kind: string,
+    id: string,
+    title: string,
+    desc: string,
+    more: bool,
+    cover: image,
+    tabs: [LTab],
+    tab: int,
+    cards: [LCard],
+    tracks: [TrackItem],
+    chart: [ChartRow],
+    ready: bool,
+    can-hide: bool,
+    button: string,
+    button-bg: color,
+    button-fg: color,
+    ink: color,
+    ad: bool,
+    lines: int,
+}
+
+export struct LyricLine {
+    text: string,
+    time: float,
+}
+
+export struct MenuEntry {
+    id: string,
+    text: string,
+    icon: image,
+    submenu: bool,
+    checked: bool,
+}
+
+export struct WaveOption {
+    name: string,
+    image: image,
+    selected: bool,
+}
+
+export struct WaveSettingGroup {
+    name: string,
+    options: [WaveOption],
+}
+
+export struct WheelEntry {
+    name: string,
+    description: string,
+    cover: image,
+    round: bool,
+    control-accent: bool,
+}
+
+export struct TopArtistItem {
+    name: string,
+    cover: image,
+    rank: string,
+    trend: int,
+    time: string,
+}
+
+export struct InfoLine {
+    title: string,
+    value: string,
+    link: bool,
+    shimmer: bool,
+}
+
+export global T {
+    in property <string> lang: "ru";
+    pure callback tr(string) -> string;
+    public pure function t(s: string) -> string {
+        return lang == "ru" ? s : tr(s);
+    }
+}
+
+export global App {
+    in-out property <Page> page: Page.wave;
+    in property <bool> maximized;
+    in property <bool> repaint;
+    in property <string> toast;
+    in property <string> toast-title;
+    in property <string> toast-mid;
+    in property <string> toast-link;
+    in property <string> toast-target;
+    callback toast-open(bool);
+    in property <image> toast-cover;
+    in property <bool> toast-has-cover;
+    in property <image> toast-icon;
+    in property <bool> toast-icon-unset;
+    in property <string> update-version;
+    in property <bool> update-busy;
+    in property <bool> update-install-supported;
+    in property <bool> update-can-install;
+    in property <bool> update-notify-only;
+    callback update-install();
+    callback update-changes();
+    in property <bool> updates-available;
+    in property <bool> check-updates;
+    in property <string> update-status;
+    in property <bool> update-failed;
+    in property <bool> allow-explicit: true;
+    in property <string> hint-text: "Возрастное ограничение 18+";
+    in-out property <bool> hint-open;
+    in-out property <bool> shortcuts-open;
+    in property <[ShortcutItem]> shortcuts;
+    in-out property <int> shortcut-row: -1;
+    in-out property <int> shortcut-slot;
+    callback shortcuts-reset();
+    in-out property <bool> about-open;
+    in property <string> repository;
+    callback open-url(string);
+    in-out property <bool> text-focused;
+    in-out property <length> text-x;
+    in-out property <length> text-y;
+    in-out property <length> text-w;
+    in-out property <length> text-h;
+    in-out property <int> blur-tick;
+    in-out property <length> hint-x;
+    in-out property <length> hint-y;
+    in property <bool> can-back;
+    out property <bool> can-step-back: can-back || track-card-open;
+    in property <bool> can-forward;
+    in-out property <length> scroll-y;
+    in property <length> scroll-target;
+    in-out property <bool> scroll-hold;
+    in property <int> scroll-seq;
+    callback carousel-moved(string, int);
+    callback carousel-first(string) -> int;
+    in property <string> version;
+    in property <string> app-name;
+    in property <[WheelEntry]> wheel;
+    in-out property <length> wheel-scroll-y;
+    in property <bool> pinned;
+
+    in property <string> login;
+    in property <image> avatar;
+    in property <bool> plus;
+    in property <[PinItem]> pins;
+
+    in property <bool> has-track;
+    in property <string> title;
+    in property <string> artists;
+    in property <image> cover;
+    in property <image> player-cover-blur;
+    in property <color> tint: #1c2a40;
+    in property <color> accent: #3d5c8f;
+    in property <bool> playing;
+    in property <bool> loading;
+    in property <float> position;
+    in property <float> duration;
+    in property <bool> liked;
+    in property <bool> disliked;
+    in property <int> likes-revision;
+    pure callback track-liked(string, int) -> bool;
+    in property <int> repeat;
+    in property <bool> shuffle;
+    in property <float> volume: 0.6;
+    in property <bool> is-wave;
+    in property <string> source-title;
+    in property <bool> wave-context;
+    in property <string> track-format;
+    in property <[WaveSettingGroup]> wave-settings;
+    in-out property <bool> wave-settings-open;
+    in property <image> wave-settings-backdrop;
+    callback close-wave-settings();
+    in property <bool> wave-tunable;
+    in property <bool> wave-menu;
+    in-out property <bool> wave-menu-open;
+    in property <bool> wave-share;
+    in property <bool> wave-pinned;
+    in property <bool> wave-liked;
+    callback wave-menu-action(string);
+    in property <[string]> artist-list;
+    in property <string> artists-longest;
+    in property <bool> has-cutout;
+    in property <image> cutout;
+    callback cutout-fade(float);
+
+
+    in property <string> list-kind;
+    in property <string> list-kind-label;
+    in property <string> list-title;
+    in property <string> list-desc;
+    in property <string> list-meta;
+    in property <[string]> list-artists;
+    callback list-open-artist(int);
+    in property <string> list-year;
+    in property <string> list-likes;
+    in property <string> list-label;
+    in property <string> list-label-id;
+    in property <bool> list-own;
+    in-out property <int> list-edit;
+    in-out property <int> list-edit-request;
+    in property <string> list-desc-raw;
+    callback list-save-title(string);
+    callback list-save-desc(string);
+    callback list-change-cover();
+    callback list-remove-track(int);
+    in property <bool> list-liked;
+    in property <image> list-cover;
+    in property <image> list-artist-cover;
+    in property <color> list-tint: #00000000;
+    in property <[TrackItem]> tracks;
+    in property <[DiskRow]> list-disks;
+    in property <bool> list-loading;
+    in property <int> list-current: -1;
+    in property <bool> list-source;
+    in-out property <string> list-filter;
+    in property <[string]> list-tabs;
+    in-out property <int> list-tab;
+    in property <[AboutLine]> list-about;
+    in property <bool> list-podcast;
+
+    in property <bool> coll-loading: true;
+    in-out property <bool> startup-loading;
+    callback skip-startup();
+    in property <string> likes-subtitle;
+    in property <image> likes-cover;
+    in property <[TrackItem]> likes-preview;
+    in property <[TopArtistItem]> top-artists;
+    in property <[string]> playlist-tabs;
+    in property <int> playlist-tab;
+    in property <[CardItem]> playlists;
+    in property <[string]> album-tabs;
+    in property <int> album-tab;
+    in property <[CardItem]> albums;
+
+    in property <image> blob;
+    in property <[color]> vibe-stops: [#000, #000, #000, #000, #000, #000, #000, #000, #000, #000, #000, #000, #000, #000, #000, #000];
+    in property <color> vibe-edge: #000;
+    in property <bool> vibe-anim;
+    in property <image> vibe-frame;
+    in property <float> vibe-x;
+    in property <float> vibe-y;
+    in property <float> vibe-w: 1;
+    in property <float> vibe-h: 1;
+    callback vibe-mount();
+    callback vibe-crop(float, float, float, float);
+
+    in property <string> track-version;
+    in property <bool> track-explicit;
+    in property <bool> has-lyrics;
+    in property <bool> can-prev;
+
+    in-out property <bool> fullscreen;
+    in-out property <int> fs-mode;
+    in property <image> cover-big;
+    in property <image> wave-cover;
+    in property <string> queue-header;
+    in property <string> queue-title;
+    in property <[TrackItem]> queue;
+    in property <bool> queue-loading;
+    in property <TrackItem> queue-departing;
+    in property <int> queue-motion-revision;
+    in property <[LyricLine]> lyrics;
+    in property <int> lyric-current: -1;
+    in property <bool> lyrics-loading;
+    in property <string> lyrics-writers;
+    in property <string> lyrics-source;
+    in property <int> lyric-state: 2;
+    in property <int> lyric-counter;
+    in property <int> lyric-target: -1;
+    in property <bool> lyrics-scrolled;
+    in property <int> lyrics-epoch;
+    in property <bool> lyrics-upper;
+    callback lyrics-wheel();
+    callback lyrics-mouse();
+
+    in-out property <bool> menu-open;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+    in property <[MenuEntry]> menu-items;
+    in-out property <int> submenu-open: -1;
+    in property <[string]> menu-playlists;
+    in property <[bool]> menu-playlist-has;
+    in property <[string]> menu-artists;
+    in property <[image]> menu-artist-covers;
+    in property <bool> menu-themed;
+    in property <bool> menu-below;
+
+    in-out property <bool> eq-open;
+    in property <int> quality;
+    in property <bool> eq-on;
+    in property <float> eq-preamp: 1;
+    in property <[float]> eq-gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    in property <int> eq-preset: 1;
+    in property <[string]> eq-presets;
+    callback set-quality(int);
+    callback eq-toggle();
+    callback eq-set-band(int, float);
+    callback eq-set-preamp(float);
+    callback eq-select-preset(int);
+
+    in-out property <string> search-text;
+    in-out property <int> search-tab;
+    in property <bool> search-loading: true;
+    in property <[string]> search-suggest;
+    in property <[CardItem]> search-mixes;
+    in property <[CardItem]> search-missed;
+    in property <[CardItem]> search-newpl;
+    in property <[ChartRow]> search-chart;
+    in property <[CardItem]> search-history;
+    in property <bool> searching;
+    in property <bool> search-tracks-only;
+    in property <bool> results-loading;
+    in property <bool> results-error;
+    in property <[TrackItem]> sr-tracks;
+    in property <[CardItem]> sr-artists;
+    in property <[CardItem]> sr-albums;
+    in property <[CardItem]> sr-playlists;
+
+    in property <bool> ar-loading: true;
+    in property <string> ar-name;
+    in property <string> ar-listeners;
+    in property <image> ar-cover;
+    in property <color> ar-tint: #00000000;
+    in property <bool> ar-liked;
+    in property <bool> ar-pinned;
+    in property <[TrackItem]> ar-popular;
+    in property <int> ar-current: -1;
+    in property <bool> ar-source;
+    in property <string> ar-familiar;
+    in property <image> ar-familiar-cover;
+    in property <[CardItem]> ar-studio;
+    in property <[CardItem]> ar-release;
+    in property <[CardItem]> my-artists;
+
+    in property <string> landing-title;
+    in property <[LBlock]> landing-blocks;
+    in-out property <int> landing-hover: -1;
+    in property <[LTab]> landing-tabs;
+    in property <int> landing-tab;
+    in property <bool> landing-loading;
+    in property <bool> landing-back;
+    in-out property <bool> overview-open;
+    in-out property <string> overview-title;
+    in-out property <string> overview-text;
+    in property <string> concert-mask;
+    in property <string> concert-mask-top;
+    callback landing-select-tab(int);
+    callback landing-subtab(int, int);
+    callback landing-open(int, int);
+    callback landing-play(int, int);
+    callback landing-like(int, int);
+    callback landing-more(int);
+    callback landing-header(int);
+    callback landing-hide(int);
+    in property <string> hidden-blocks;
+
+    in property <[ChartRow]> chart-rows;
+    in property <bool> chart-loading;
+    callback chart-play(int);
+    callback chart-like(int);
+
+    in property <[HistRow]> hist-rows;
+    in property <[HistTab]> hist-tabs;
+    in property <int> hist-tab;
+    in property <int> hist-first;
+    in property <int> hist-count;
+    in property <length> hist-height;
+    in property <bool> hist-loading;
+    callback hist-scrolled(length, length);
+    callback hist-cover(int);
+    callback hist-play(int);
+    callback hist-like(int);
+    callback hist-open(int);
+
+    in property <string> grid-title;
+    in property <[string]> grid-tabs;
+    in property <int> grid-tab;
+    in property <[CardItem]> grid-cards;
+    in property <bool> grid-mix;
+    in property <bool> grid-loading;
+    in property <string> grid-status;
+    in property <bool> grid-create;
+    in property <bool> grid-label;
+    in property <bool> grid-label-sortable;
+    in property <bool> grid-label-popular;
+    in property <[CardItem]> grid-label-releases;
+    in property <[CardItem]> grid-label-artists;
+    callback open-grid(string, string);
+    callback share-label();
+    callback open-label-sort(length, length);
+    callback select-grid-tab(int);
+
+    in-out property <bool> cover-open;
+    in property <image> cover-view;
+    callback open-cover(string);
+
+    in-out property <bool> track-about-open;
+    in-out property <bool> track-card-open;
+    in property <string> track-card-title;
+    in property <string> track-card-artists;
+    in property <bool> track-card-liked;
+    in property <string> track-card-album;
+    in property <string> track-card-album-sub;
+    in property <image> track-card-album-cover;
+    in property <[string]> track-card-lyrics;
+    in property <[string]> track-card-lyrics-preview;
+    in property <[TrackItem]> track-card-similar;
+    callback track-card-action(string);
+    callback track-card-menu(length, length);
+    callback track-card-row(int, bool);
+    callback row-open-track(string, int);
+    in property <string> track-about-title;
+    in property <string> track-about-version;
+    in property <bool> track-about-explicit;
+    in property <[InfoLine]> track-about-lines;
+    callback track-about-link(int);
+
+    in property <bool> nav-collapsed;
+    in property <bool> hide-nav-trends;
+    in property <bool> hide-nav-concerts;
+    in property <bool> hide-nav-nonmusic;
+    callback toggle-navbar();
+
+    in-out property <bool> account-open;
+    in-out property <int> account-sub: -1;
+    in property <string> theme-mode: "system";
+    in property <string> lang: "ru";
+    in property <bool> less-ai;
+    in property <string> download-dir;
+    in property <bool> download-picker-open;
+    in property <bool> download-flac;
+    in property <bool> log-volume;
+    in property <bool> wave-motion;
+    in property <bool> crossfade;
+    in property <bool> motion: true;
+    in property <bool> wheel-smooth;
+    in property <length> wheel-notch: 60px;
+    public pure function wheel-volume(dy: length) -> float {
+        return max(0, min(1, volume + (wheel-smooth ? 0.02 * dy / max(1px, wheel-notch)
+            : dy == 0 ? 0 : dy > 0 ? 0.02 : -0.02)));
+    }
+    in property <bool> discord-on;
+    in property <string> discord-status;
+    in property <bool> autostart;
+    in property <bool> translations: true;
+
+    in property <bool> logged-out;
+    in property <string> login-code;
+    in property <image> login-qr;
+    in property <string> login-error;
+    in property <bool> login-account-mode;
+    in property <bool> login-account-pending;
+    callback login-start();
+    callback login-account();
+    callback login-open();
+    callback login-copy() -> bool;
+    callback account-action(string);
+    callback setting(string);
+    callback accent-change(string) -> bool;
+    in property <[CardItem]> ar-albums;
+    in property <[CardItem]> ar-playlists;
+    in property <[CardItem]> ar-compilations;
+    in property <[CardItem]> ar-similar;
+
+    callback navigate(Page);
+    callback open-fullscreen(int);
+    callback open-track-menu(length, length);
+    callback menu-action(string);
+    callback menu-playlist(int);
+    callback jump-queue(int);
+    callback open-current-album();
+    callback open-current-track();
+    callback close-track-card();
+    callback open-current-artist(int);
+    callback reset-wave();
+    callback open-wave-settings();
+    callback tune-wave(int, int);
+    callback go-forward();
+    callback row-open-album(string, int);
+    callback row-open-artist(string, int, int);
+    callback list-trailer();
+    callback list-download();
+    callback artist-trailer();
+    callback seek-lyric(int);
+
+    callback search-edited(string);
+    callback search-retry();
+    callback open-search-tracks();
+    callback open-suggest(int);
+    callback open-card(string, int);
+    in property <int> playlist-card-revision;
+    pure callback playlist-card-state(string, int) -> PlaylistCardState;
+    callback playlist-card-action(PlaylistCardAction, string, string, length, length);
+    callback play-chart(int);
+    callback like-chart(int);
+    callback play-result(int);
+    callback like-result(int);
+
+    callback artist-play();
+    callback artist-like();
+    callback artist-pin();
+    callback list-pin();
+    callback list-like();
+    callback open-list-menu(length, length);
+    callback row-menu(string, int, length, length);
+    callback artist-play-track(int);
+    callback artist-like-track(int);
+    callback artist-familiar();
+    callback open-pin(int);
+    callback open-pin-menu(int, length, length);
+    callback open-likes();
+    callback open-playlist(int);
+    callback open-album(int);
+    callback open-top-artist(int);
+    callback select-playlist-tab(int);
+    callback select-album-tab(int);
+    callback create-playlist();
+    callback play-likes-preview(int);
+    callback like-preview(int);
+    callback go-back();
+    callback play-wheel(int);
+
+    callback play-pause();
+    callback next();
+    callback prev();
+    callback seek(float);
+    callback like();
+    callback dislike();
+    callback cycle-repeat();
+    callback toggle-shuffle();
+    callback set-volume(float);
+    in-out property <float> unmuted-volume: 0.6;
+    public function toggle-mute() {
+        if volume > 0 {
+            unmuted-volume = volume;
+            set-volume(0);
+        } else {
+            set-volume(unmuted-volume > 0.01 ? unmuted-volume : 0.6);
+        }
+    }
+
+    callback play-header();
+    callback play-list(int);
+    callback like-track(int);
+    callback request-cover(int);
+    callback filter-changed(string);
+
+    callback drag-window();
+    callback resize-window(int);
+    callback toggle-maximize();
+    in property <float> ui-scale: 1;
+    in property <float> dpr: 1;
+    callback minimize();
+    in-out property <bool> mini;
+    in-out property <string> tip;
+    in-out property <length> tip-x;
+    in-out property <length> tip-y;
+    in-out property <bool> tip-above;
+    in-out property <bool> tip-below;
+    callback toggle-mini();
+    callback close();
+
+    pure callback format-time(float) -> string;
+}

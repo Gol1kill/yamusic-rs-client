@@ -1,0 +1,296 @@
+
+import { Theme } from "theme.slint";
+import { App, T } from "state.slint";
+import { MaterialIcons, Icon, ButtonArea, SoftPanel } from "widgets.slint";
+
+component KeyCap inherits Rectangle {
+    in property <string> text;
+    in property <string> action;
+    in property <int> item;
+    in property <int> slot;
+    property <bool> waiting: App.shortcut-row == root.item && App.shortcut-slot == root.slot;
+    height: 24px;
+    width: max(32px, label.preferred-width + 12px);
+    border-radius: Theme.radius-size-xs;
+    border-width: ta.focused ? 2px : 1px;
+    border-color: root.waiting || ta.focused ? Theme.primary : ta.has-hover ? Theme.on-surface : Theme.on-surface-variant;
+    background: Theme.state-hover;
+    label := Text {
+        text: root.waiting ? "…" : root.text;
+        font-size: 14px;
+        color: Theme.on-surface;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := ButtonArea {
+        label: T.t("Изменить сочетание") + " • " + root.action + " (" + root.text + ")";
+        clicked => {
+            App.shortcut-row = root.item;
+            App.shortcut-slot = root.slot;
+        }
+    }
+}
+
+component ShortcutRow inherits Rectangle {
+    in property <string> text;
+    in property <[string]> keys;
+    in property <int> item;
+    height: 24px;
+    Text {
+        x: 0;
+        width: parent.width - keys-row.preferred-width - 16px;
+        height: parent.height;
+        text: root.text;
+        font-size: 14px;
+        vertical-alignment: center;
+        overflow: elide;
+        color: Theme.on-surface;
+    }
+    keys-row := HorizontalLayout {
+        x: parent.width - self.preferred-width;
+        width: self.preferred-width;
+        height: parent.height;
+        spacing: Theme.spacer-size-xs;
+        for k[i] in root.keys: HorizontalLayout {
+            spacing: Theme.spacer-size-xs;
+            if i > 0: Text {
+                text: T.t("или");
+                font-size: 14px;
+                vertical-alignment: center;
+                color: Theme.on-surface;
+            }
+            KeyCap { text: k; action: root.text; item: root.item; slot: i; }
+        }
+    }
+}
+
+export component ShortcutsModal inherits SoftPanel {
+    width: 430px;
+    height: min(570px, list.y + list.preferred-height + Theme.spacer-size-xxl);
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Theme.outline-variant;
+    drop-shadow-blur: 20px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: Theme.dark ? #0000007a : #0000003d;
+    clip: true;
+    init => { App.shortcut-row = -1; }
+    TouchArea { }
+
+    Text {
+        x: Theme.spacer-size-l;
+        y: Theme.spacer-size-xl;
+        height: 32px;
+        text: T.t("Горячие клавиши");
+        vertical-alignment: center;
+        font-size: Theme.font-size-headline-xs;
+        font-weight: 700;
+        color: Theme.on-surface;
+    }
+    reset := Rectangle {
+        x: parent.width - Theme.spacer-size-l - 32px - Theme.spacer-size-xs - self.width;
+        y: Theme.spacer-size-xl;
+        width: reset-label.preferred-width + 24px;
+        height: 32px;
+        border-radius: 16px;
+        background: reset-ta.has-hover ? Theme.state-hover : Theme.surface-container-highest;
+        animate background { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+        reset-label := Text {
+            text: T.t("Сбросить");
+            font-size: 14px;
+            color: Theme.on-surface;
+        }
+        reset-ta := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { App.shortcuts-reset(); }
+        }
+    }
+    Rectangle {
+        x: parent.width - Theme.spacer-size-l - 32px;
+        y: Theme.spacer-size-xl;
+        width: 32px;
+        height: 32px;
+        border-radius: 16px;
+        background: close-ta.has-hover ? Theme.state-hover : Theme.surface-container-highest;
+        animate background { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+        Icon { source: MaterialIcons.close; size: 20px; colorize: Theme.on-surface; }
+        close-ta := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { App.shortcuts-open = false; }
+        }
+    }
+
+    list := VerticalLayout {
+        x: Theme.spacer-size-l;
+        y: Theme.spacer-size-xl + 32px + Theme.spacer-size-xxxl;
+        width: parent.width - 2 * Theme.spacer-size-l;
+        spacing: Theme.spacer-size-m;
+        for item[i] in App.shortcuts: ShortcutRow { text: item.title; keys: item.keys; item: i; }
+    }
+}
+
+export component OverviewModal inherits SoftPanel {
+    in property <length> limit;
+    width: 430px;
+    height: min(root.limit, body.y + msg.preferred-height + Theme.spacer-size-xl);
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Theme.outline-variant;
+    drop-shadow-blur: 20px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: Theme.dark ? #0000007a : #0000003d;
+    clip: true;
+    TouchArea { }
+
+    title := Text {
+        x: Theme.spacer-size-l;
+        y: Theme.spacer-size-xl;
+        width: parent.width - 2 * Theme.spacer-size-l - 32px - Theme.spacer-size-xs;
+        height: 32px;
+        text: App.overview-title;
+        overflow: elide;
+        vertical-alignment: center;
+        font-size: Theme.font-size-headline-xs;
+        font-weight: 700;
+        color: Theme.on-surface;
+    }
+    Rectangle {
+        x: parent.width - Theme.spacer-size-l - 32px;
+        y: Theme.spacer-size-xl;
+        width: 32px;
+        height: 32px;
+        border-radius: 16px;
+        background: close-ta.has-hover ? Theme.state-hover : Theme.surface-container-highest;
+        animate background { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+        Icon { source: MaterialIcons.close; size: 20px; colorize: Theme.on-surface; }
+        close-ta := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { App.overview-open = false; }
+        }
+    }
+    body := Flickable {
+        x: Theme.spacer-size-l;
+        y: Theme.spacer-size-xl + 32px + (App.overview-title != "" ? Theme.spacer-size-xxxl : Theme.spacer-size-l);
+        width: parent.width - 2 * Theme.spacer-size-l;
+        height: parent.height - self.y - Theme.spacer-size-xl;
+        content-height: msg.preferred-height;
+        msg := Text {
+            width: parent.width;
+            text: App.overview-text;
+            wrap: word-wrap;
+            font-size: Theme.font-size-label-l;
+            color: Theme.on-surface;
+        }
+    }
+}
+
+component AboutLink inherits Rectangle {
+    in property <string> text;
+    in property <string> url;
+    height: Theme.font-line-height-label-l;
+    label := Text {
+        x: 0;
+        width: min(root.width, self.preferred-width);
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.text;
+        font-size: Theme.font-size-label-l;
+        font-weight: 500;
+        color: ta.has-hover ? Theme.primary : Theme.on-surface;
+        ta := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { App.open-url(root.url); }
+        }
+    }
+}
+
+export component AboutModal inherits SoftPanel {
+    in property <length> limit;
+    width: 430px;
+    height: min(root.limit, body.y + col.preferred-height);
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Theme.outline-variant;
+    drop-shadow-blur: 20px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: Theme.dark ? #0000007a : #0000003d;
+    clip: true;
+    TouchArea { }
+
+    Text {
+        x: Theme.spacer-size-l;
+        y: Theme.spacer-size-xl;
+        height: 32px;
+        text: T.t("О приложении");
+        vertical-alignment: center;
+        font-size: Theme.font-size-headline-xs;
+        font-weight: 700;
+        color: Theme.on-surface;
+    }
+    Rectangle {
+        x: parent.width - Theme.spacer-size-l - 32px;
+        y: Theme.spacer-size-xl;
+        width: 32px;
+        height: 32px;
+        border-radius: 16px;
+        background: close-ta.has-hover ? Theme.state-hover : Theme.surface-container-highest;
+        animate background { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+        Icon { source: MaterialIcons.close; size: 20px; colorize: Theme.on-surface; }
+        close-ta := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { App.about-open = false; }
+        }
+    }
+
+    body := Flickable {
+        y: Theme.spacer-size-xl + 32px + Theme.spacer-size-xxxl;
+        height: parent.height - self.y;
+        content-height: col.preferred-height;
+        col := VerticalLayout {
+            width: parent.width;
+            padding-bottom: Theme.spacer-size-m;
+            VerticalLayout {
+                padding-left: Theme.spacer-size-l;
+                padding-right: Theme.spacer-size-l;
+                padding-bottom: Theme.spacer-size-xxl;
+                spacing: Theme.spacer-size-xxl;
+                AboutLink { text: T.t("Правообладателям"); url: "https://yandex.ru/support/music/performers-and-copyright-holders.html?lang=" + T.lang; }
+                AboutLink { text: T.t("Пользовательское соглашение"); url: "https://yandex.ru/legal/music_mobile_agreement?lang=" + T.lang; }
+                AboutLink { text: T.t("Правила рекомендаций (РФ)"); url: "https://music.yandex.ru/legal/recommendations/ru/#music"; }
+                AboutLink { text: T.t("Справка"); url: "https://yandex.ru/support/music/index.html?lang=" + T.lang; }
+                AboutLink { text: T.t("Исходный код"); url: App.repository; }
+            }
+            Rectangle {
+                height: note.preferred-height + 2 * Theme.spacer-size-l;
+                Rectangle { y: 0; height: 1px; background: Theme.outline-variant; }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.outline-variant; }
+                note := Text {
+                    x: Theme.spacer-size-l;
+                    width: parent.width - 2 * Theme.spacer-size-l;
+                    text: T.t("Неофициальный клиент Яндекс Музыки.") + " " + T.t("Сервис Яндекс Музыка может содержать информацию, не предназначенную для несовершеннолетних.");
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                    font-size: Theme.font-size-label-xs;
+                    font-weight: 500;
+                    color: Theme.on-surface-variant;
+                }
+            }
+            VerticalLayout {
+                padding-top: Theme.spacer-size-l;
+                spacing: Theme.spacer-size-xs;
+                Text {
+                    text: App.app-name;
+                    horizontal-alignment: center;
+                    font-size: Theme.font-size-label-xs;
+                    color: Theme.on-surface-variant;
+                }
+                Text {
+                    text: T.t("Версия ") + App.version;
+                    horizontal-alignment: center;
+                    font-size: Theme.font-size-label-xs;
+                    color: Theme.on-surface-variant;
+                }
+            }
+        }
+    }
+}

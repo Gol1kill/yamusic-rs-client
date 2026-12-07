@@ -1,0 +1,174 @@
+
+import { App, T } from "state.slint";
+import { Theme } from "theme.slint";
+import { ButtonArea, Field, Icon, MaterialIcons, PillButton } from "widgets.slint";
+
+component AccentSwatch inherits Rectangle {
+    in property <string> name;
+    in property <color> sample;
+    in property <bool> selected;
+    callback clicked;
+    width: 82px;
+    height: 72px;
+    border-radius: 12px;
+    border-width: area.focused ? 2px : 0px;
+    border-color: Theme.primary;
+    background: selected ? Theme.secondary-container : area.has-hover ? Theme.hover-layer : transparent;
+
+    Rectangle {
+        y: 7px;
+        width: 34px;
+        height: 34px;
+        border-radius: 17px;
+        border-width: 1px;
+        border-color: Theme.outline-variant;
+        background: @linear-gradient(180deg,
+            root.sample 49%, root.sample.mix(Theme.surface, 0.62) 50%);
+        if root.selected: Rectangle {
+            width: 22px;
+            height: 22px;
+            border-radius: 11px;
+            background: Theme.inverse-surface;
+            Icon { source: MaterialIcons.check; size: 15px; colorize: Theme.inverse-on-surface; }
+        }
+    }
+    Text {
+        x: 4px;
+        y: 46px;
+        width: parent.width - 8px;
+        text: root.name;
+        overflow: elide;
+        horizontal-alignment: center;
+        font-size: Theme.font-size-label-xs;
+        font-weight: root.selected ? 650 : 500;
+        color: root.selected ? Theme.on-secondary-container : Theme.on-surface;
+    }
+    area := ButtonArea {
+        label: root.name;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ColorSettings inherits Rectangle {
+    property <string> selected: Theme.accent-hex;
+    property <string> draft: selected;
+    property <bool> invalid;
+    property <bool> can-apply: draft != "" && draft != selected;
+    property <[{ name: string, hex: string, color: color }]> presets: [
+        { name: T.t("Лаванда"), hex: "",        color: #9c75c4 },
+        { name: T.t("Небо"),    hex: "#6796C6", color: #6796c6 },
+        { name: T.t("Шалфей"),  hex: "#6F947E", color: #6f947e },
+        { name: T.t("Глина"),   hex: "#A97868", color: #a97868 },
+        { name: T.t("Океан"),   hex: "#247DCF", color: #247dcf },
+        { name: T.t("Мята"),    hex: "#25976C", color: #25976c },
+        { name: T.t("Янтарь"),  hex: "#C17A2C", color: #c17a2c },
+        { name: T.t("Роза"),    hex: "#C15985", color: #c15985 },
+        { name: T.t("Графит"),  hex: "#63636E", color: #63636e },
+    ];
+    changed selected => { root.reset-field(); }
+
+    function reset-field() {
+        root.draft = root.selected;
+        root.invalid = false;
+    }
+
+    function apply-draft() {
+        if root.can-apply {
+            if App.accent-change(root.draft) {
+                root.reset-field();
+            } else {
+                root.invalid = true;
+            }
+        }
+    }
+
+    height: column.preferred-height + 36px;
+    border-radius: 24px;
+    background: Theme.surface-container-low;
+
+    column := VerticalLayout {
+        x: 18px;
+        y: 18px;
+        width: parent.width - 36px;
+        height: self.preferred-height;
+        spacing: 12px;
+        Text {
+            text: T.t("Цвет оформления");
+            font-size: Theme.font-size-headline-xs;
+            font-weight: 650;
+            color: Theme.on-surface;
+        }
+        swatches := Rectangle {
+            property <int> columns: max(1, min(6, floor(self.width / 80px)));
+            property <length> cell: self.width / self.columns;
+            height: ceil(root.presets.length / self.columns) * 76px;
+            for preset[i] in root.presets: AccentSwatch {
+                x: mod(i, swatches.columns) * swatches.cell;
+                y: floor(i / swatches.columns) * 76px;
+                width: swatches.cell - 4px;
+                name: preset.name;
+                sample: preset.color;
+                selected: root.selected == preset.hex;
+                clicked => { if App.accent-change(preset.hex) { root.reset-field(); } }
+            }
+        }
+        HorizontalLayout {
+            height: 44px;
+            spacing: 12px;
+            alignment: start;
+            Text {
+                text: T.t("Свой цвет");
+                vertical-alignment: center;
+                font-size: Theme.font-size-label-m;
+                color: Theme.on-surface;
+            }
+            color-field := Rectangle {
+                width: 132px;
+                property <bool> applied: root.selected != "" && !root.can-apply && root.draft != "";
+                border-radius: 12px;
+                border-width: input.has-focus || root.invalid ? 2px : 1px;
+                border-color: root.invalid ? Theme.error : input.has-focus ? Theme.primary : Theme.outline;
+                background: Theme.surface-container;
+                if root.draft == "": Text {
+                    x: 12px;
+                    text: "#RRGGBB";
+                    font-size: Theme.font-size-label-m;
+                    color: Theme.on-surface-variant;
+                }
+                input := Field {
+                    x: 12px;
+                    width: parent.width - (parent.applied ? 46px : 24px);
+                    text <=> root.draft;
+                    single-line: true;
+                    vertical-alignment: center;
+                    font-size: Theme.font-size-label-m;
+                    color: Theme.on-surface;
+                    accessible-label: T.t("Свой цвет в HEX");
+                    accepted => { root.apply-draft(); }
+                    edited => { root.invalid = false; }
+                    escape => { root.reset-field(); }
+                }
+                if color-field.applied: Rectangle {
+                    x: parent.width - 30px;
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 10px;
+                    background: Theme.primary;
+                    Icon { source: MaterialIcons.check; size: 14px; colorize: Theme.on-primary; }
+                }
+            }
+            PillButton {
+                text: T.t("Применить");
+                primary: true;
+                enabled: root.can-apply;
+                clicked => { root.apply-draft(); }
+            }
+        }
+        if root.invalid: Text {
+            text: T.t("Введите цвет в формате #RRGGBB, например #4169E1.");
+            wrap: word-wrap;
+            font-size: Theme.font-size-label-s;
+            color: Theme.error;
+        }
+    }
+}

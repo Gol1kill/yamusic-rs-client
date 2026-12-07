@@ -1,0 +1,1140 @@
+
+import { DragFlickable, TapArea, Icons, Now, Sheet, QualityOption, SurfaceReveal, T } from "common.slint";
+
+export global Prof {
+    in-out property <int> screen;
+    in-out property <bool> about-open;
+    in-out property <bool> logout-open;
+    in property <string> name;
+    in property <string> login;
+    in property <image> avatar;
+    in-out property <int> theme;
+    in-out property <bool> dynamic-colors: true;
+    in property <string> accent-hex;
+    in-out property <bool> haptics: true;
+    in-out property <bool> kids;
+    in-out property <bool> less-ai;
+    in-out property <bool> to-end;
+    in-out property <bool> wave-motion;
+    in-out property <bool> crossfade;
+    in-out property <bool> updates;
+    in property <bool> updates-available;
+    in-out property <bool> eq-on;
+    in-out property <int> eq-preset;
+    in property <[string]> eq-presets;
+    in-out property <[float]> eq-gains;
+    in property <string> version;
+    in property <string> update;
+    callback changed();
+    callback accent-change(string) -> bool;
+    callback less-ai-changed();
+    callback eq-changed();
+    callback eq-band(int, float);
+    callback eq-pick(int);
+    callback link(string);
+    callback logout();
+
+    public function back() {
+        if root.screen >= 3 {
+            root.screen = 2;
+        } else {
+            root.screen -= 1;
+        }
+    }
+}
+
+component BackArrow inherits Rectangle {
+    callback clicked();
+    width: 48px;
+    height: 48px;
+    Path {
+        width: 24px;
+        height: 24px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: T.fg;
+        stroke-width: 2px;
+        commands: "M20 12H4 M10 5l-7 7 7 7";
+    }
+    TapArea {
+        tapped => { root.clicked(); }
+    }
+}
+
+component ToolIcon inherits Rectangle {
+    in property <image> icon;
+    callback clicked();
+    width: 48px;
+    height: 48px;
+    Image {
+        width: 24px;
+        height: 24px;
+        source: root.icon;
+        colorize: T.fg;
+    }
+    TapArea {
+        tapped => { root.clicked(); }
+    }
+}
+
+component Chevron inherits Path {
+    width: 24px;
+    height: 24px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: T.fg.with-alpha(0.30);
+    stroke-width: 2px;
+    commands: "M9.5 5.5l6.5 6.5-6.5 6.5";
+}
+
+component Toggle inherits Rectangle {
+    in property <bool> on;
+    width: 52px;
+    height: 32px;
+    border-radius: 16px;
+    background: root.on ? T.primary : T.mini;
+    border-width: 2px;
+    border-color: root.on ? T.primary : T.muted;
+    animate background, border-color { duration: T.motion-short; easing: ease-out; }
+    Rectangle {
+        x: root.on ? root.width - 28px : 8px;
+        width: root.on ? 24px : 16px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.on ? T.on-primary : T.muted;
+        animate x, width, background { duration: T.motion-short; easing: cubic-bezier(0.2, 0, 0, 1); }
+    }
+}
+
+component SetRow inherits Rectangle {
+    in property <Icons> icons;
+    in property <string> title;
+    in property <string> text;
+    in property <int> kind;
+    in property <bool> on;
+    callback clicked();
+    height: max(60px, lay.preferred-height + 28px);
+    border-radius: 6px;
+    background: row-touch.pressed ? T.pressed-card : T.card;
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-description: root.text;
+    accessible-checkable: root.kind == 1;
+    accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+    lay := VerticalLayout {
+        x: 16px;
+        y: (root.height - self.preferred-height) / 2;
+        width: root.width - (root.kind == 1 ? 100px : 72px);
+        height: self.preferred-height;
+        spacing: 3px;
+        Text {
+            text: root.title;
+            color: T.fg;
+            font-size: 16px;
+            font-weight: 500;
+            wrap: word-wrap;
+        }
+        if root.text != "": Text {
+            text: root.text;
+            color: T.muted;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+    }
+    if root.kind == 1: Toggle {
+        x: root.width - 16px - self.width;
+        on: root.on;
+    }
+    if root.kind == 0: Chevron {
+        x: root.width - 34px;
+    }
+    if root.kind == 2: Image {
+        x: root.width - 41px;
+        width: 24px;
+        height: 24px;
+        source: root.icons.open;
+        colorize: T.fg.with-alpha(0.30);
+    }
+    row-touch := TapArea {
+        tapped => { root.clicked(); }
+    }
+}
+
+component Section inherits VerticalLayout {
+    in property <string> text;
+    padding-top: 24px;
+    padding-bottom: 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+    Text {
+        text: root.text;
+        color: T.primary;
+        font-weight: 600;
+        font-size: 15px;
+        wrap: word-wrap;
+    }
+}
+
+component SettingsGroup inherits Rectangle {
+    height: rows.preferred-height;
+    border-radius: 24px;
+    clip: true;
+    rows := VerticalLayout {
+        alignment: start;
+        spacing: 2px;
+        @children
+    }
+}
+
+component ThemeCard inherits Rectangle {
+    in property <int> mode;
+    in property <string> title;
+    in property <bool> selected;
+    callback clicked();
+    height: 104px;
+    horizontal-stretch: 1;
+    border-radius: root.selected ? 20px : 14px;
+    background: root.selected ? T.selected : theme-touch.pressed ? T.pressed-card : T.card;
+    animate background, border-radius { duration: T.motion-short; easing: cubic-bezier(0.2, 0, 0, 1); }
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        y: 12px;
+        width: 48px;
+        height: 48px;
+        border-radius: 18px;
+        background: root.selected ? T.primary : T.mini;
+        Image {
+            source: root.mode == 0 ? @image-url("../../icons/material/system-theme.svg")
+                : root.mode == 1 ? @image-url("../../icons/material/light-mode.svg")
+                : @image-url("../../icons/material/dark-mode.svg");
+            colorize: root.selected ? T.on-primary : T.muted;
+            width: 28px;
+            height: 28px;
+        }
+    }
+    Text {
+        x: 4px;
+        y: 70px;
+        width: parent.width - 8px;
+        text: root.title;
+        color: root.selected ? T.on-selected : T.fg;
+        font-size: 13px;
+        font-weight: root.selected ? 600 : 500;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+    theme-touch := TapArea {
+        tapped => { root.clicked(); }
+    }
+}
+
+component AccentAction inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    out property <bool> pressed: touch.pressed;
+    callback clicked();
+    border-width: keys.has-focus ? 2px : 0px;
+    border-color: T.fg;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    touch := TapArea {
+        enabled: root.enabled;
+        tapped => { root.clicked(); }
+    }
+    keys := FocusScope {
+        width: 0px;
+        height: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == Key.Space {
+                root.clicked();
+                return accept;
+            }
+            if event.text == Key.Back {
+                Prof.back();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+component AccentSwatch inherits AccentAction {
+    in property <color> sample;
+    in property <bool> selected;
+    height: 60px;
+    border-radius: 12px;
+    background: root.pressed ? T.pressed-card : root.selected ? T.selected : transparent;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+
+    Rectangle {
+        y: 5px;
+        width: 28px;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1px;
+        border-color: T.muted;
+        background: @linear-gradient(180deg, root.sample 49%, root.sample.mix(T.bg, 0.62) 50%);
+        if root.selected: Rectangle {
+            width: 18px;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: T.bg;
+            Image {
+                width: 14px;
+                height: 14px;
+                source: Now.icons.check;
+                colorize: T.fg;
+            }
+        }
+    }
+    Text {
+        x: 2px;
+        y: 36px;
+        width: parent.width - 4px;
+        text: root.label;
+        color: root.selected && !root.pressed ? T.on-selected : T.fg;
+        font-size: 13px;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+}
+
+component AccentPicker inherits Rectangle {
+    callback editing(length);
+    property <bool> system-colors: T.dynamic-supported && Prof.dynamic-colors;
+    property <string> draft: Prof.accent-hex;
+    property <bool> invalid;
+    property <bool> can-apply: root.draft != "" && (root.system-colors || root.draft != Prof.accent-hex);
+    property <string> saved: Prof.accent-hex;
+    property <[{ name: string, hex: string, sample: color }]> presets: [
+        { name: "Лаванда", hex: "",        sample: #9c75c4 },
+        { name: "Небо",    hex: "#6796C6", sample: #6796c6 },
+        { name: "Шалфей",  hex: "#6F947E", sample: #6f947e },
+        { name: "Глина",   hex: "#A97868", sample: #a97868 },
+        { name: "Океан",   hex: "#247DCF", sample: #247dcf },
+        { name: "Мята",    hex: "#25976C", sample: #25976c },
+        { name: "Янтарь",  hex: "#C17A2C", sample: #c17a2c },
+        { name: "Роза",    hex: "#C15985", sample: #c15985 },
+        { name: "Графит",  hex: "#63636E", sample: #63636e },
+    ];
+    changed saved => { root.reset-field(); }
+
+    function reset-field() {
+        root.draft = root.saved;
+        root.invalid = false;
+    }
+
+    function apply(hex: string) {
+        if Prof.accent-change(hex) {
+            T.feedback(false);
+            root.reset-field();
+            input.clear-focus();
+        } else {
+            root.invalid = true;
+        }
+    }
+
+    height: picker.preferred-height;
+    background: T.card;
+    picker := VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        Text {
+            text: "Цвет оформления";
+            color: T.fg;
+            font-size: 16px;
+            font-weight: 500;
+        }
+        swatches := Rectangle {
+            property <int> columns: self.width >= 456px ? 6 : clamp(floor(self.width / 76px), 1, 3);
+            property <length> cell: self.width / self.columns;
+            height: ceil(root.presets.length / self.columns) * 64px - 4px;
+            for preset[index] in root.presets: AccentSwatch {
+                x: mod(index, swatches.columns) * swatches.cell + 2px;
+                y: floor(index / swatches.columns) * 64px;
+                width: swatches.cell - 4px;
+                label: preset.name;
+                sample: preset.sample;
+                selected: !root.system-colors && root.saved == preset.hex;
+                clicked => { root.apply(preset.hex); }
+            }
+        }
+        editor := HorizontalLayout {
+            height: 48px;
+            spacing: 8px;
+            Rectangle {
+                min-width: 48px;
+                horizontal-stretch: 1;
+                border-radius: 12px;
+                border-width: input.has-focus || root.invalid ? 2px : 1px;
+                border-color: root.invalid ? T.fg : input.has-focus ? T.primary : T.muted;
+                background: T.bg;
+                if root.draft == "": Text {
+                    x: 12px;
+                    text: "#RRGGBB";
+                    color: T.muted;
+                    font-size: 15px;
+                }
+                TapArea {
+                    tapped => { input.focus(); }
+                }
+                input := TextInput {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    height: parent.height;
+                    text <=> root.draft;
+                    color: T.fg;
+                    selection-background-color: T.primary;
+                    selection-foreground-color: T.on-primary;
+                    font-size: 15px;
+                    single-line: true;
+                    vertical-alignment: center;
+                    input-method-hints: { capitalization: characters, auto-correct: false, auto-complete: false };
+                    accessible-label: "Свой цвет в HEX";
+                    changed has-focus => {
+                        if self.has-focus { root.editing(editor.absolute-position.y); }
+                    }
+                    edited => { root.invalid = false; }
+                    accepted => {
+                        if root.can-apply { root.apply(root.draft); }
+                        else { self.clear-focus(); }
+                    }
+                    key-pressed(event) => {
+                        if event.text == Key.Escape || event.text == Key.Back {
+                            self.clear-focus();
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+            }
+            AccentAction {
+                min-width: 48px;
+                preferred-width: apply-label.preferred-width + 24px;
+                border-radius: 12px;
+                background: !self.enabled ? T.mini : self.pressed ? T.primary-pressed : T.primary;
+                border-color: self.enabled ? T.on-primary : T.fg;
+                label: "Применить";
+                enabled: root.can-apply;
+                clicked => { root.apply(root.draft); }
+                apply-label := Text {
+                    text: parent.label;
+                    color: parent.enabled ? T.on-primary : T.muted;
+                    font-size: 14px;
+                    font-weight: 600;
+                }
+            }
+        }
+        if root.invalid: Text {
+            text: "Введите цвет в формате #RRGGBB, например #4169E1.";
+            color: T.fg;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component MenuRow inherits Rectangle {
+    in property <Icons> icons;
+    in property <string> title;
+    in property <bool> last;
+    callback clicked();
+    height: 56px;
+    Text {
+        x: 16px;
+        text: root.title;
+        color: T.fg;
+        font-size: 17px;
+    }
+    Chevron {
+        x: root.width - 52px;
+    }
+    if !root.last: Rectangle {
+        y: root.height - 1px;
+        height: 1px;
+        background: T.line;
+    }
+    TapArea {
+        tapped => { root.clicked(); }
+    }
+}
+
+component EqSlider inherits Rectangle {
+    in property <float> value;
+    in property <bool> enabled;
+    callback changed(float);
+    property <float> k: (root.value + 12) / 24;
+    width: 28px;
+    Rectangle {
+        y: 8px;
+        width: 4px;
+        height: root.height - 16px;
+        border-radius: 2px;
+        background: T.fg.with-alpha(0.10);
+    }
+    Rectangle {
+        y: 8px + (1 - root.k) * (root.height - 16px) - 8px;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        background: root.enabled ? T.strong : T.fg.with-alpha(0.30);
+    }
+    TouchArea {
+        enabled: root.enabled;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.changed(-12 + (1 - max(0, min(1, (self.mouse-y - 8px) / (root.height - 16px)))) * 24);
+            }
+        }
+        moved => {
+            root.changed(-12 + (1 - max(0, min(1, (self.mouse-y - 8px) / (root.height - 16px)))) * 24);
+        }
+    }
+}
+
+component Screen inherits SurfaceReveal {
+    in property <string> title;
+    in property <length> bottom;
+    in property <length> content-height;
+    callback back();
+    property <length> toolbar-height: T.top + 56px;
+    property <bool> collapsed: -flick.content-y >= heading.height;
+    protected function reveal-editor(position: length) {
+        let visible-top = flick.absolute-position.y + 8px;
+        flick.content-y = max(min(0px, flick.height - flick.content-height),
+            flick.content-y - max(0px, position - visible-top));
+    }
+    y: self.enter-offset;
+    background: T.bg;
+    TouchArea { }
+    flick := DragFlickable {
+        y: root.toolbar-height;
+        height: root.height - self.y;
+        content-width: self.width;
+        content-height: heading.height + root.content-height + root.bottom;
+        heading := Text {
+            x: max(20px, (root.width - 680px) / 2 + 12px);
+            y: 0px;
+            width: root.width - 2 * self.x;
+            height: max(66px, self.preferred-height + 16px);
+            text: root.title;
+            color: T.fg;
+            font-family: T.display-font;
+            font-weight: 700;
+            font-size: 34px;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+        Rectangle {
+            y: heading.height;
+            height: root.content-height;
+            @children
+        }
+    }
+    Rectangle {
+        y: 0;
+        height: root.toolbar-height;
+        background: root.collapsed ? T.card : T.bg;
+        animate background { duration: T.motion-short; easing: ease-out; }
+    }
+    BackArrow {
+        x: 4px;
+        y: T.top + 4px;
+        clicked => { root.back(); }
+    }
+    Text {
+        x: 56px;
+        y: T.top;
+        width: root.width - self.x - 16px;
+        height: 56px;
+        opacity: root.collapsed ? 1 : 0;
+        animate opacity { duration: T.motion-short; easing: ease-out; }
+        text: root.title;
+        color: T.fg;
+        font-family: T.display-font;
+        font-weight: 700;
+        font-size: 22px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+}
+
+component ProfilePage inherits SurfaceReveal {
+    in property <Icons> icons;
+    in property <length> bottom;
+    y: self.enter-offset;
+    background: T.bg;
+    TouchArea { }
+    BackArrow {
+        x: 4px;
+        y: T.top + 4px;
+        clicked => { Prof.back(); }
+    }
+    Text {
+        x: 72px;
+        y: T.top;
+        height: 56px;
+        text: "Профиль";
+        color: T.fg;
+        font-weight: 700;
+        font-size: 22px;
+        vertical-alignment: center;
+    }
+    ToolIcon {
+        x: root.width - 96px;
+        y: T.top + 4px;
+        icon: root.icons.sound;
+        clicked => { Prof.screen = 2; }
+    }
+    ToolIcon {
+        x: root.width - 48px;
+        y: T.top + 4px;
+        icon: root.icons.logout;
+        clicked => { Prof.logout-open = true; }
+    }
+    profile-scroll := DragFlickable {
+        x: (root.width - self.width) / 2;
+        y: T.top + 56px;
+        width: min(root.width, 680px);
+        height: max(0px, root.height - self.y - root.bottom);
+        content-width: self.width;
+        content-height: 372px;
+        Rectangle {
+            y: 0px;
+            height: 112px;
+            background: @linear-gradient(160deg, #172430 0%, #1f1a28 55%, #210d17 100%);
+            Rectangle {
+                x: 21.7px;
+                width: 62.5px;
+                height: 62.5px;
+                border-radius: self.width / 2;
+                background: @linear-gradient(90deg, #fd5a53 0%, #b04aa0 50%, #4c60f7 100%);
+                Rectangle {
+                    width: 57px;
+                    height: 57px;
+                    border-radius: self.width / 2;
+                    background: #000;
+                }
+                Rectangle {
+                    width: 53.7px;
+                    height: 53.7px;
+                    border-radius: self.width / 2;
+                    clip: true;
+                    Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: Prof.avatar;
+                        image-fit: cover;
+                    }
+                }
+            }
+            Text {
+                x: 102px;
+                y: 34px;
+                width: profile-scroll.width - 118px;
+                text: Prof.name;
+                color: #fff;
+                font-size: 22px;
+                font-weight: 700;
+                overflow: elide;
+            }
+            Text {
+                x: 102px;
+                y: 60px;
+                width: profile-scroll.width - 118px;
+                text: Prof.login;
+                color: #ffffffcc;
+                font-size: 16px;
+                overflow: elide;
+            }
+        }
+        Rectangle {
+            x: 16px;
+            y: 128px;
+            width: profile-scroll.width - 32px;
+            height: 4 * 56px;
+            border-radius: 14px;
+            background: T.card;
+            VerticalLayout {
+                MenuRow {
+                    icons: root.icons;
+                    title: "Управлять подпиской";
+                    clicked => { Prof.link("plus"); }
+                }
+                MenuRow {
+                    icons: root.icons;
+                    title: "Написать в поддержку";
+                    clicked => { Prof.link("support"); }
+                }
+                MenuRow {
+                    icons: root.icons;
+                    title: "Настройки";
+                    clicked => { Prof.screen = 2; }
+                }
+                MenuRow {
+                    icons: root.icons;
+                    title: "Изменить портрет и имя";
+                    last: true;
+                    clicked => { Prof.link("account"); }
+                }
+            }
+        }
+    }
+}
+
+component SettingsPage inherits Screen {
+    in property <Icons> icons;
+    title: "Настройки";
+    back => { Prof.back(); }
+    content-height: col.preferred-height;
+    col := VerticalLayout {
+        x: (parent.width - self.width) / 2;
+        width: min(680px, parent.width - 32px);
+        alignment: start;
+        Section { text: "Звук и управление"; }
+        SettingsGroup {
+            SetRow {
+                icons: root.icons;
+                title: "Качество звука";
+                text: ["Автоматическое", "Превосходное", "Оптимальное", "Экономичное"][Now.quality];
+                clicked => { Prof.screen = 3; }
+            }
+            SetRow {
+                icons: root.icons;
+                title: "Эквалайзер";
+                text: Prof.eq-on ? Prof.eq-presets[Prof.eq-preset] : "Выключен";
+                clicked => { Prof.screen = 4; }
+            }
+            SetRow {
+                icons: root.icons;
+                title: "Меньше ИИ";
+                text: "В рекомендациях будет реже встречаться музыка, созданная с помощью ИИ";
+                kind: 1;
+                on: Prof.less-ai;
+                clicked => {
+                    Prof.less-ai = !Prof.less-ai;
+                    Prof.less-ai-changed();
+                }
+            }
+        }
+        Section { text: "Детский контент"; }
+        SettingsGroup {
+            SetRow {
+                icons: root.icons;
+                title: "Ограничить контент для детей";
+                text: "Музыка, подкасты и книги с пометкой 18+ не будут включаться";
+                kind: 1;
+                on: Prof.kids;
+                clicked => {
+                    Prof.kids = !Prof.kids;
+                    Prof.changed();
+                }
+            }
+        }
+        Section { text: "Тема оформления"; }
+        HorizontalLayout {
+            spacing: 6px;
+            ThemeCard {
+                mode: 0;
+                title: "Системная";
+                selected: Prof.theme == 0;
+                clicked => {
+                    if !self.selected { T.feedback(false); }
+                    Prof.theme = 0;
+                    Prof.changed();
+                }
+            }
+            ThemeCard {
+                mode: 1;
+                title: "Светлая";
+                selected: Prof.theme == 1;
+                clicked => {
+                    if !self.selected { T.feedback(false); }
+                    Prof.theme = 1;
+                    Prof.changed();
+                }
+            }
+            ThemeCard {
+                mode: 2;
+                title: "Тёмная";
+                selected: Prof.theme == 2;
+                clicked => {
+                    if !self.selected { T.feedback(false); }
+                    Prof.theme = 2;
+                    Prof.changed();
+                }
+            }
+        }
+        Rectangle { height: 6px; }
+        SettingsGroup {
+            if T.dynamic-supported: SetRow {
+                icons: root.icons;
+                title: "Цвета телефона";
+                text: "Палитра Material You";
+                kind: 1;
+                on: Prof.dynamic-colors;
+                clicked => { Prof.dynamic-colors = !Prof.dynamic-colors; Prof.changed(); }
+            }
+            AccentPicker {
+                editing(position) => { root.reveal-editor(position); }
+            }
+            SetRow {
+                icons: root.icons;
+                title: "Тактильный отклик";
+                text: "Короткая вибрация при выборе и управлении плеером";
+                kind: 1;
+                on: Prof.haptics;
+                clicked => { Prof.haptics = !Prof.haptics; Prof.changed(); T.feedback(false); }
+            }
+            SetRow {
+                icons: root.icons;
+                title: "Движение волны";
+                text: "Фон «Моей волны» плавно переливается. Расходует больше заряда";
+                kind: 1;
+                on: Prof.wave-motion;
+                clicked => {
+                    Prof.wave-motion = !Prof.wave-motion;
+                    Prof.changed();
+                }
+            }
+        }
+        Section { text: "Коллекция"; }
+        SettingsGroup {
+            SetRow {
+                icons: root.icons;
+                title: "Добавлять треки в конец плейлиста";
+                kind: 1;
+                on: Prof.to-end;
+                clicked => {
+                    Prof.to-end = !Prof.to-end;
+                    Prof.changed();
+                }
+            }
+        }
+        Section { text: "Воспроизведение"; }
+        SettingsGroup {
+            SetRow {
+                icons: root.icons;
+                title: "Плавный переход между треками";
+                text: "Конец трека затихает, а следующий звучит поверх него";
+                kind: 1;
+                on: Prof.crossfade;
+                clicked => {
+                    Prof.crossfade = !Prof.crossfade;
+                    Prof.changed();
+                }
+            }
+        }
+        Section { text: "Помощь и обратная связь"; }
+        SettingsGroup {
+            if Prof.updates-available: SetRow {
+                icons: root.icons;
+                title: "Сообщать о новинках";
+                text: "Напомним, когда выйдет новая версия приложения";
+                kind: 1;
+                on: Prof.updates;
+                clicked => {
+                    Prof.updates = !Prof.updates;
+                    Prof.changed();
+                }
+            }
+            SetRow {
+                icons: root.icons;
+                title: "О приложении";
+                text: Prof.update != "" ? "Доступна версия " + Prof.update : "Версия " + Prof.version;
+                clicked => { Prof.about-open = true; }
+            }
+            SetRow {
+                icons: root.icons;
+                title: "Справка";
+                kind: 2;
+                clicked => { Prof.link("help"); }
+            }
+        }
+    }
+}
+
+component QualityPage inherits Screen {
+    title: "Качество звука";
+    back => { Prof.back(); }
+    content-height: 420px;
+    QualityOption {
+        y: 16px;
+        height: 88px;
+        title: "Автоматическое";
+        text: "Звук автоматически подстраивается под текущее качество вашей сети";
+        checked: Now.quality == 0;
+        clicked => { Now.set-quality(0); }
+    }
+    QualityOption {
+        y: 120px;
+        height: 105px;
+        title: "Превосходное";
+        text: "Музыка в lossless и других высококачественных форматах — для безлимитного интернета и хорошей акустики";
+        checked: Now.quality == 1;
+        clicked => { Now.set-quality(1); }
+    }
+    QualityOption {
+        y: 225px;
+        height: 88px;
+        title: "Оптимальное";
+        text: "Сбалансированный звук для большинства устройств, со средним расходом трафика";
+        checked: Now.quality == 2;
+        clicked => { Now.set-quality(2); }
+    }
+    QualityOption {
+        y: 313px;
+        height: 88px;
+        title: "Экономичное";
+        text: "Для медленного интернета, с минимальным расходом трафика";
+        checked: Now.quality == 3;
+        clicked => { Now.set-quality(3); }
+    }
+}
+
+component EqPage inherits Screen {
+    in property <Icons> icons;
+    title: "Эквалайзер";
+    back => { Prof.back(); }
+    content-height: 56px + 60px + 300px;
+    SetRow {
+        y: 0;
+        icons: root.icons;
+        title: "Включить эквалайзер";
+        kind: 1;
+        on: Prof.eq-on;
+        clicked => {
+            Prof.eq-on = !Prof.eq-on;
+            Prof.eq-changed();
+        }
+    }
+    DragFlickable {
+        y: 68px;
+        height: 40px;
+        content-width: chips.preferred-width;
+        content-height: self.height;
+        chips := HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 8px;
+            for p[i] in Prof.eq-presets: Rectangle {
+                width: label.preferred-width + 32px;
+                border-radius: 20px;
+                background: Prof.eq-preset == i ? T.strong : T.card;
+                label := Text {
+                    text: p;
+                    color: Prof.eq-preset == i ? T.bg : T.fg;
+                    font-size: 15px;
+                }
+                TapArea {
+                    tapped => { Prof.eq-pick(i); }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        x: 16px;
+        y: 132px;
+        width: root.width - 32px;
+        height: 270px;
+        alignment: space-between;
+        for g[i] in Prof.eq-gains: VerticalLayout {
+            spacing: 6px;
+            EqSlider {
+                value: g;
+                enabled: Prof.eq-on;
+                changed(v) => { Prof.eq-band(i, v); }
+            }
+            Text {
+                text: ["60", "170", "310", "600", "1K", "3K", "6K", "12K", "14K", "16K"][i];
+                color: T.fg.with-alpha(0.48);
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}
+
+export component ProfileScreens inherits Rectangle {
+    in property <Icons> icons;
+    in property <length> bottom;
+    if Prof.screen == 1: ProfilePage {
+        height: root.height;
+        icons: root.icons;
+        bottom: root.bottom;
+    }
+    if Prof.screen == 2: SettingsPage {
+        height: root.height;
+        icons: root.icons;
+        bottom: root.bottom;
+    }
+    if Prof.screen == 3: QualityPage {
+        height: root.height;
+        bottom: root.bottom;
+    }
+    if Prof.screen == 4: EqPage {
+        height: root.height;
+        icons: root.icons;
+        bottom: root.bottom;
+    }
+}
+
+component AboutLink inherits Rectangle {
+    in property <string> title;
+    callback clicked();
+    height: 57px;
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: T.line;
+    }
+    Text {
+        text: root.title;
+        color: T.fg;
+        font-size: 17px;
+    }
+    TapArea {
+        tapped => { root.clicked(); }
+    }
+}
+
+export component AboutPage inherits SurfaceReveal {
+    y: self.enter-offset;
+    background: T.bg;
+    TouchArea { }
+    BackArrow {
+        x: 4px;
+        y: 48px;
+        clicked => { Prof.about-open = false; }
+    }
+    Text {
+        x: 16px;
+        y: 106px;
+        text: "О приложении";
+        color: T.fg;
+        font-family: T.display-font;
+        font-weight: 800;
+        font-size: 30px;
+    }
+    VerticalLayout {
+        y: root.height - self.preferred-height - 24px;
+        height: self.preferred-height;
+        Text {
+            text: "Яндекс Музыка RS " + Prof.version + (Prof.update != "" ? "\nДоступна версия " + Prof.update : "");
+            color: T.fg.with-alpha(0.48);
+            font-size: 15px;
+            horizontal-alignment: center;
+            TapArea {
+                tapped => { Prof.link("update"); }
+            }
+        }
+        Rectangle { height: 16px; }
+        AboutLink {
+            title: "Лицензионное соглашение";
+            clicked => { Prof.link("terms"); }
+        }
+        AboutLink {
+            title: "Сторонние компоненты";
+            clicked => { Prof.link("components"); }
+        }
+        AboutLink {
+            title: "Политика конфиденциальности";
+            clicked => { Prof.link("privacy"); }
+        }
+        AboutLink {
+            title: "Правила рекомендаций";
+            clicked => { Prof.link("recommendations"); }
+        }
+        Rectangle {
+            height: 1px;
+            background: T.line;
+        }
+        Rectangle {
+            height: 80px;
+            Text {
+                width: parent.width - 32px;
+                text: "Сервис Яндекс Музыка может содержать информацию, не предназначенную для несовершеннолетних";
+                color: T.fg.with-alpha(0.48);
+                font-size: 15px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: T.line;
+        }
+        Text {
+            height: 72px;
+            text: "Неофициальный клиент Яндекс Музыки\ngithub.com/SpolzerMod/yamusic-rs";
+            color: T.fg.with-alpha(0.48);
+            font-size: 15px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            TapArea {
+                tapped => { Prof.link("components"); }
+            }
+        }
+    }
+}
+
+export component LogoutSheet inherits Sheet {
+    panel-height: 260px;
+    open <=> Prof.logout-open;
+    Text {
+        y: 48px;
+        width: parent.width;
+        text: "Точно выйти из аккаунта?";
+        color: T.fg;
+        font-size: 24px;
+        font-weight: 700;
+        horizontal-alignment: center;
+    }
+    Rectangle {
+        x: 16px;
+        y: 116px;
+        width: parent.width - 32px;
+        height: 50px;
+        border-radius: 25px;
+        background: T.primary;
+        Text {
+            text: "Выйти";
+            color: T.on-primary;
+            font-size: 17px;
+            font-weight: 500;
+        }
+        TapArea {
+            tapped => {
+                Prof.logout-open = false;
+                Prof.logout();
+            }
+        }
+    }
+    Rectangle {
+        x: 16px;
+        y: 180px;
+        width: parent.width - 32px;
+        height: 50px;
+        border-radius: 25px;
+        background: T.card;
+        Text {
+            text: "Отмена";
+            color: T.fg;
+            font-size: 17px;
+            font-weight: 500;
+        }
+        TapArea {
+            tapped => { Prof.logout-open = false; }
+        }
+    }
+}

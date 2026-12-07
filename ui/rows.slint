@@ -1,0 +1,394 @@
+
+import { Theme } from "theme.slint";
+import { Icons, MaterialIcons, Icon, Cover, ArtistLinks, ExplicitMark, ButtonArea } from "widgets.slint";
+import { T, App, TrackItem, ChartRow } from "state.slint";
+
+component Best inherits Rectangle {
+    width: 40px;
+    height: 40px;
+    Icon {
+        source: Icons.best;
+        size: 16px;
+        colorize: Theme.on-surface-variant;
+    }
+}
+
+export component TrackRow inherits ButtonArea {
+    in property <TrackItem> item;
+    in property <bool> current;
+    in property <string> block;
+    in property <int> index;
+    in property <bool> show-best;
+    property <bool> has-best-mark: root.show-best && item.best;
+    property <length> text-end: like.x - (root.has-best-mark ? 40px : 0px);
+    in property <bool> removable;
+    in property <bool> open-card;
+    callback play();
+    callback like();
+    callback remove();
+    height: 56px;
+    in property <bool> hot: root.has-hover;
+    property <bool> keyboard-hot: root.focused || like-ta.focused || more-ta.focused || bucket-ta.focused;
+    property <float> hover-progress: hot || keyboard-hot ? 1 : 0;
+    animate hover-progress { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+    property <float> emphasis: current || hot || keyboard-hot ? 1 : 0;
+    animate emphasis { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+    in property <color> background: Theme.hover-layer;
+    label: item.title;
+    clicked => { root.play(); }
+    Rectangle {
+        border-radius: Theme.radius-size-l;
+        border-width: root.focused ? 2px : 0px;
+        border-color: Theme.primary;
+        background: current ? Theme.secondary-container : root.background.transparentize(1 - root.emphasis);
+    }
+    Cover {
+        x: 8px;
+        y: 8px;
+        width: 40px;
+        height: 40px;
+        radius: Theme.radius-size-xs;
+        source: item.cover;
+        Rectangle {
+            visible: root.emphasis > 0;
+            background: Theme.media-scrim.transparentize(1 - 0.8 * root.emphasis);
+            Rectangle { background: Theme.hover-layer.transparentize(1 - root.emphasis); }
+        }
+        Path {
+            x: play-area.x; y: play-area.y;
+            width: play-area.width; height: play-area.height;
+            viewbox-width: 24; viewbox-height: 24;
+            commands: "M24 12C24 5.37258 18.6274 0 12 0C5.37258 0 0 5.37258 0 12C0 18.6274 5.37258 24 12 24C18.6274 24 24 18.6274 24 12Z"
+                + (root.current && App.playing
+                    ? "M9 7.875H11.25V16.125H9ZM12.75 7.875H15V16.125H12.75Z"
+                    : "M9.75 12V7.875H10.3125C10.3125 7.875 13.125 10.4062 16.5 11.7188V12.2812C13.125 13.5938 10.3125 16.125 10.3125 16.125H9.75Z");
+            fill: #fff.transparentize(1 - root.emphasis);
+            visible: root.emphasis > 0;
+            transform-scale: play-area.has-hover ? 1.05 : 1;
+            animate transform-scale { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+        }
+        play-area := TouchArea {
+            width: 24px; height: 24px;
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { root.play(); }
+        }
+    }
+    HorizontalLayout {
+        x: 60px;
+        y: 9px;
+        height: 16px;
+        width: text-end - self.x - 8px;
+        spacing: 4px;
+        Text {
+            text: item.title;
+            overflow: elide;
+            horizontal-stretch: 0;
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+            color: current ? Theme.primary : Theme.on-surface;
+            if title-ta.has-hover: Rectangle {
+                x: 0;
+                y: (parent.height + parent.font-size) / 2 + 1px;
+                width: min(parent.width, parent.preferred-width);
+                height: 1px;
+                background: parent.color;
+            }
+            title-ta := TouchArea {
+                enabled: root.block != "";
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    if root.open-card {
+                        App.row-open-track(root.block, root.index);
+                    } else {
+                        App.row-open-album(root.block, root.index);
+                    }
+                }
+            }
+        }
+        if item.version != "": Text {
+            text: item.version;
+            overflow: elide;
+            horizontal-stretch: 0;
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+            color: Theme.on-surface-variant;
+        }
+        if item.explicit: ExplicitMark { y: -1px; }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    if item.date != "": Text {
+        x: 60px;
+        y: 30px;
+        width: text-end - self.x - 8px;
+        text: item.date;
+        overflow: elide;
+        font-size: Theme.font-size-label-m;
+        font-weight: 500;
+        color: item.soon ? Theme.primary : Theme.on-surface-variant;
+    }
+    if item.date == "" && (item.artist-names.length == 0 || root.block == ""): Text {
+        x: 60px;
+        y: 30px;
+        width: text-end - self.x - 8px;
+        text: item.artists;
+        overflow: elide;
+        font-size: Theme.font-size-label-m;
+        font-weight: 500;
+        color: Theme.on-surface-variant;
+    }
+    if item.date == "" && item.artist-names.length > 0 && root.block != "": ArtistLinks {
+        x: 60px;
+        y: 29px;
+        height: 18px;
+        width: min(self.content-width, text-end - self.x - 8px);
+        names: item.artist-names;
+        clicked(i) => { App.row-open-artist(root.block, root.index, i); }
+    }
+    if root.has-best-mark: Best { x: like.x - 40px; y: 8px; }
+    like := Rectangle {
+        x: parent.width - 111px;
+        y: 8px;
+        width: 40px;
+        height: 40px;
+        Icon {
+            source: App.track-liked(item.id, App.likes-revision) ? Icons.liked-small : Icons.like-small;
+            size: 20px;
+            colorize: like-ta.focused ? Theme.primary : like-ta.has-hover ? Theme.on-surface : Theme.on-surface-variant;
+            animate colorize { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+        }
+        like-ta := ButtonArea {
+            label: T.t("Нравится");
+            clicked => { root.like(); }
+        }
+    }
+    Rectangle {
+        x: like.x - 56px;
+        y: 8px;
+        width: 40px;
+        height: 40px;
+        Icon {
+            visible: root.removable && (root.hot || root.keyboard-hot);
+            source: Icons.bucket-small;
+            size: 20px;
+            colorize: bucket-ta.focused ? Theme.primary : bucket-ta.has-hover ? Theme.on-surface : Theme.on-surface-variant;
+            animate colorize { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+        }
+        bucket-ta := ButtonArea {
+            enabled: root.removable;
+            label: T.t("Удалить из плейлиста");
+            clicked => { root.remove(); }
+        }
+    }
+    Rectangle {
+        x: parent.width - 40px - 8px;
+        y: 8px;
+        width: 40px;
+        height: 40px;
+        Icon {
+            visible: root.hot || root.keyboard-hot;
+            source: MaterialIcons.more;
+            size: 20px;
+            colorize: more-ta.focused ? Theme.primary : more-ta.has-hover ? Theme.on-surface : Theme.on-surface-variant;
+        }
+        more-ta := ButtonArea {
+            label: T.t("Ещё");
+            clicked => { App.row-menu(root.block, root.index, self.absolute-position.x + 20px, self.absolute-position.y + 40px); }
+        }
+    }
+    Text {
+        visible: root.hover-progress < 1;
+        x: parent.width - 28px - self.width / 2;
+        y: 20px;
+        text: item.duration;
+        font-size: Theme.font-size-label-m;
+        font-weight: 500;
+        color: Theme.on-surface-variant.transparentize(root.hover-progress);
+    }
+}
+
+export component BlockHeader inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    height: 26px;
+    width: title.preferred-width + 28px;
+    title := Text {
+        x: 0;
+        text: root.text;
+        font-size: Theme.font-size-headline-m;
+        font-weight: 700;
+        color: Theme.on-surface;
+    }
+    Icon {
+        x: title.preferred-width + 4px + (header-ta.has-hover ? Theme.spacer-size-xs : 0px);
+        animate x { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+        y: 1px;
+        source: Icons.arrow-right;
+        size: 24px;
+        colorize: Theme.on-surface-variant;
+    }
+    header-ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Tab inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked;
+    height: 36px;
+    width: label.preferred-width + 32px;
+    border-radius: self.height / 2;
+    border-width: ta.focused ? 2px : selected ? 0px : 1px;
+    border-color: ta.focused ? Theme.primary : Theme.outline;
+    background: selected ? Theme.secondary-container : ta.has-hover ? Theme.hover-layer : transparent;
+    animate background { duration: App.motion ? 150ms : 0ms; }
+    label := Text {
+        text: root.text;
+        font-size: Theme.font-size-label-m;
+        font-weight: 600;
+        color: selected ? Theme.on-secondary-container : Theme.on-surface;
+    }
+    ta := ButtonArea {
+        label: root.text;
+        clicked => { root.clicked(); }
+    }
+}
+export component ChartLine inherits Rectangle {
+    in property <ChartRow> line;
+    in property <int> index;
+    in property <string> block: "chart";
+    callback play();
+    callback like();
+    height: 56px;
+    Text {
+        x: 0;
+        y: 6px;
+        width: 28px;
+        horizontal-alignment: center;
+        text: line.pos;
+        font-size: Theme.font-size-label-m;
+        font-weight: 400;
+        color: Theme.on-surface-variant;
+    }
+    Icon {
+        x: 4px;
+        y: 30px;
+        size: 20px;
+        source: line.trend == 2 ? Icons.chart-up : line.trend == 3 ? Icons.chart-down : line.trend == 4 ? Icons.chart-new : Icons.chart-same;
+        colorize: line.trend == 2 ? Theme.success : line.trend == 3 ? Theme.error : line.trend == 4 ? Theme.primary : Theme.on-surface-variant;
+    }
+    TrackRow {
+        x: 36px;
+        width: parent.width - 36px;
+        item: line.item;
+        block: root.block;
+        index: root.index;
+        play => { root.play(); }
+        like => { root.like(); }
+    }
+}
+
+export component AlbumTrackRow inherits Rectangle {
+    in property <TrackItem> item;
+    in property <bool> show-best;
+    property <bool> has-best-mark: root.show-best && item.best;
+    in property <bool> current;
+    in property <string> pos;
+    in property <string> block;
+    in property <int> index;
+    callback play();
+    callback like();
+    height: 56px;
+    border-radius: Theme.radius-size-m;
+    in property <bool> hot: ta.has-hover || like-ta.has-hover || more-ta.has-hover || title-ta.has-hover;
+    property <bool> keyboard-hot: ta.focused || like-ta.focused || more-ta.focused;
+    border-width: ta.focused ? 2px : 0px;
+    border-color: Theme.primary;
+    background: current ? Theme.secondary-container : hot || keyboard-hot ? Theme.hover-layer : transparent;
+    ta := ButtonArea { label: item.title; clicked => { root.play(); } }
+    if hot || keyboard-hot || current: Icon {
+        x: 8px;
+        source: current && App.playing ? Icons.pause-filled-xs : Icons.play-filled-xs;
+        size: 28px;
+        colorize: Theme.on-surface-variant;
+    }
+    if !hot && !keyboard-hot && !current: Text {
+        x: 8px;
+        width: 28px;
+        horizontal-alignment: center;
+        text: root.pos;
+        font-size: Theme.font-size-label-m;
+        color: Theme.on-surface-variant;
+    }
+    HorizontalLayout {
+        x: 44px;
+        width: parent.width - 44px - 136px - (root.has-best-mark ? 40px : 0px);
+        height: 20px;
+        spacing: 4px;
+        Text {
+            text: item.title;
+            overflow: elide;
+            horizontal-stretch: 0;
+            vertical-alignment: center;
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+            color: current ? Theme.primary : Theme.on-surface;
+            if title-ta.has-hover: Rectangle {
+                x: 0;
+                y: (parent.height + parent.font-size) / 2 + 1px;
+                width: min(parent.width, parent.preferred-width);
+                height: 1px;
+                background: parent.color;
+            }
+            title-ta := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { App.row-open-track(root.block, root.index); }
+            }
+        }
+        if item.version != "": Text {
+            text: item.version;
+            horizontal-stretch: 0;
+            vertical-alignment: center;
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+            color: Theme.on-surface-variant;
+        }
+        if item.explicit: ExplicitMark { y: 1px; }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    if root.has-best-mark: Best { x: parent.width - 151px; }
+    Rectangle {
+        x: parent.width - 111px;
+        width: 40px;
+        height: 40px;
+        Icon {
+            source: App.track-liked(item.id, App.likes-revision) ? Icons.liked-small : Icons.like-small;
+            size: 20px;
+            colorize: like-ta.focused ? Theme.primary : Theme.on-surface-variant;
+        }
+        like-ta := ButtonArea { label: T.t("Нравится"); clicked => { root.like(); } }
+    }
+    Rectangle {
+        x: parent.width - 40px - 8px;
+        width: 40px;
+        height: 40px;
+        Icon {
+            visible: hot || keyboard-hot;
+            source: MaterialIcons.more;
+            size: 20px;
+            colorize: more-ta.focused ? Theme.primary : more-ta.has-hover ? Theme.on-surface : Theme.on-surface-variant;
+        }
+        more-ta := ButtonArea {
+            label: T.t("Ещё");
+            clicked => { App.row-menu(root.block, root.index, self.absolute-position.x + 20px, self.absolute-position.y + 40px); }
+        }
+    }
+    if !hot && !keyboard-hot: Text {
+        x: parent.width - 18px - self.width;
+        text: item.duration;
+        font-size: Theme.font-size-label-m;
+        font-weight: 500;
+        color: Theme.on-surface-variant;
+    }
+}

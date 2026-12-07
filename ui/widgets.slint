@@ -1,0 +1,905 @@
+
+import { Theme } from "theme.slint";
+import { App, T } from "state.slint";
+
+export global MaterialIcons {
+    out property <image> back: @image-url("../icons/material/back.svg");
+    out property <image> forward: @image-url("../icons/material/forward.svg");
+    out property <image> language: @image-url("../icons/material/language.svg");
+    out property <image> help: @image-url("../icons/material/help.svg");
+    out property <image> light-mode: @image-url("../icons/material/light-mode.svg");
+    out property <image> dark-mode: @image-url("../icons/material/dark-mode.svg");
+    out property <image> system-theme: @image-url("../icons/material/system-theme.svg");
+    out property <image> account: @image-url("../icons/material/account.svg");
+    out property <image> check: @image-url("../icons/material/check.svg");
+    out property <image> close: @image-url("../icons/material/close.svg");
+    out property <image> collapse: @image-url("../icons/material/collapse.svg");
+    out property <image> collection: @image-url("../icons/material/collection.svg");
+    out property <image> concerts: @image-url("../icons/material/concerts.svg");
+    out property <image> dislike: @image-url("../icons/material/dislike.svg");
+    out property <image> disliked: @image-url("../icons/material/disliked.svg");
+    out property <image> down: @image-url("../icons/material/down.svg");
+    out property <image> expand: @image-url("../icons/material/expand.svg");
+    out property <image> fullscreen: @image-url("../icons/material/fullscreen.svg");
+    out property <image> like: @image-url("../icons/material/like.svg");
+    out property <image> liked: @image-url("../icons/material/liked.svg");
+    out property <image> lyrics: @image-url("../icons/material/lyrics.svg");
+    out property <image> more: @image-url("../icons/material/more.svg");
+    out property <image> mute: @image-url("../icons/material/mute.svg");
+    out property <image> next: @image-url("../icons/material/next.svg");
+    out property <image> pause: @image-url("../icons/material/pause.svg");
+    out property <image> pin: @image-url("../icons/material/pin.svg");
+    out property <image> play: @image-url("../icons/material/play.svg");
+    out property <image> podcasts: @image-url("../icons/material/podcasts.svg");
+    out property <image> previous: @image-url("../icons/material/previous.svg");
+    out property <image> queue: @image-url("../icons/material/queue.svg");
+    out property <image> repeat-one: @image-url("../icons/material/repeat-one.svg");
+    out property <image> repeat: @image-url("../icons/material/repeat.svg");
+    out property <image> search: @image-url("../icons/material/search.svg");
+    out property <image> shuffle: @image-url("../icons/material/shuffle.svg");
+    out property <image> sound-settings: @image-url("../icons/material/sound-settings.svg");
+    out property <image> trends: @image-url("../icons/material/trends.svg");
+    out property <image> tune: @image-url("../icons/material/tune.svg");
+    out property <image> volume: @image-url("../icons/material/volume.svg");
+    out property <image> wave: @image-url("../icons/material/wave.svg");
+    out property <image> wave-sun: @image-url("../icons/material/wave-sun.svg");
+    out property <image> wave-road: @image-url("../icons/material/wave-road.svg");
+    out property <image> wave-work: @image-url("../icons/material/wave-work.svg");
+    out property <image> wave-fitness: @image-url("../icons/material/wave-fitness.svg");
+    out property <image> wave-rest: @image-url("../icons/material/wave-rest.svg");
+    out property <image> wave-sleep: @image-url("../icons/material/wave-sleep.svg");
+    out property <image> wave-happy: @image-url("../icons/material/wave-happy.svg");
+    out property <image> wave-sad: @image-url("../icons/material/wave-sad.svg");
+    out property <image> wave-energy: @image-url("../icons/material/wave-energy.svg");
+    out property <image> wave-new: @image-url("../icons/material/wave-new.svg");
+}
+
+export global Icons {
+    in property <image> logo;
+    in property <image> logo-dark;
+    in property <image> logo-mark;
+    in property <image> logo-mark-dark;
+    in property <image> nav-search;
+    in property <image> nav-wave;
+    in property <image> nav-trends;
+    in property <image> nav-trends-selected;
+    in property <image> nav-concerts;
+    in property <image> nav-concerts-selected;
+    in property <image> nav-nonmusic;
+    in property <image> nav-nonmusic-selected;
+    in property <image> nav-collection;
+    in property <image> nav-collection-selected;
+    in property <image> play;
+    in property <image> pause;
+    in property <image> next;
+    in property <image> prev;
+    in property <image> like;
+    in property <image> liked;
+    in property <image> dislike;
+    in property <image> disliked;
+    in property <image> shuffle;
+    in property <image> repeat;
+    in property <image> repeat-one;
+    in property <image> lyrics;
+    in property <image> queue;
+    in property <image> settings;
+    in property <image> volume;
+    in property <image> volume-off;
+    in property <image> more;
+    in property <image> search;
+    in property <image> arrow-left;
+    in property <image> arrow-right;
+    in property <image> pin;
+    in property <image> trailer;
+    in property <image> explicit;
+    in property <image> plus-badge;
+    in property <image> add;
+    in property <image> note;
+    in property <image> more-small;
+    in property <image> prev-small;
+    in property <image> next-small;
+    in property <image> play-filled;
+    in property <image> pause-filled;
+    in property <image> play-small;
+    in property <image> pause-small;
+    in property <image> trailer-small;
+    in property <image> like-small;
+    in property <image> best;
+    in property <image> liked-small;
+    in property <image> pin-small;
+    in property <image> pin-filled-small;
+    in property <image> arrow-left-small;
+    in property <image> arrow-right-small;
+    in property <image> exclamation;
+    in property <image> close-small;
+    in property <image> bucket-small;
+    in property <image> more-xs;
+    in property <image> play-big;
+    in property <image> pause-big;
+    in property <image> pause-filled-xs;
+    in property <image> play-filled-xs;
+    in property <image> crown;
+    in property <image> chart-up;
+    in property <image> chart-down;
+    in property <image> chart-new;
+    in property <image> chart-same;
+    in property <image> add-large;
+    in property <image> pencil;
+    in property <image> download-small;
+    in property <image> fullscreen;
+    in property <image> arrow-down;
+    in property <image> queue-m;
+    in property <image> lyrics-m;
+    in property <image> more-m;
+    in property <image> like-m;
+    in property <image> liked-m;
+    in property <image> play-m;
+    in property <image> pause-m;
+    in property <image> shuffle-small;
+    in property <image> repeat-small;
+    in property <image> repeat-one-small;
+    in property <image> users;
+    in property <image> m-like;
+    in property <image> m-trailer;
+    in property <image> m-vibe;
+    in property <image> m-download;
+    in property <image> m-play-next;
+    in property <image> m-play-last;
+    in property <image> m-dislike;
+    in property <image> m-disliked;
+    in property <image> m-add-playlist;
+    in property <image> m-lyrics;
+    in property <image> m-queue;
+    in property <image> m-share;
+    in property <image> m-pin;
+    in property <image> m-unpin;
+    in property <image> m-link;
+    in property <image> m-code;
+    in property <image> m-album;
+    in property <image> m-artist;
+    in property <image> m-info;
+    in property <image> m-complain;
+    in property <image> m-liked;
+    in property <image> link;
+    in property <image> check;
+    in property <image> history-m;
+    in property <image> ruble;
+    in property <image> arrow-down-tiny;
+    in property <image> play-xxs;
+    in property <image> play-filled-m;
+    in property <image> like-variant;
+    in property <image> play-filled-xl;
+    in property <image> edit;
+    in property <image> close-xs;
+    in property <image> upload;
+}
+
+export component LikePop inherits Rectangle {
+    in property <bool> liked;
+    in property <string> track-key: App.title + "\n" + App.artists;
+    property <{ key: string, liked: bool }> track: { key: track-key, liked: liked };
+    property <string> last-key;
+    init => { last-key = track-key; }
+    out property <float> scale: 1;
+    out property <length> shift: phase == 1 ? -1px + 2px * a : phase == 2 ? 1px - 1px * b : 0px;
+    property <int> phase;
+    property <float> a;
+    property <float> b;
+    animate scale { duration: 200ms; easing: ease; }
+    animate a { duration: 250ms; easing: ease; }
+    animate b { duration: 250ms; easing: ease; }
+    changed track => {
+        if self.track.key != self.last-key {
+            self.last-key = self.track.key;
+            back.running = false;
+            half.running = false;
+            self.scale = 1;
+            self.phase = 0;
+            self.a = 0;
+            self.b = 0;
+        } else if App.motion && App.has-track {
+            if self.liked {
+                self.scale = 1.1;
+                back.running = true;
+            } else {
+                self.phase = 1;
+                self.a = 1;
+                half.running = true;
+            }
+        }
+    }
+    back := Timer {
+        interval: 200ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.scale = 1;
+        }
+    }
+    half := Timer {
+        interval: 250ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if root.phase == 1 {
+                root.phase = 2;
+                root.b = 1;
+                self.running = true;
+            } else {
+                root.phase = 0;
+                root.a = 0;
+                root.b = 0;
+            }
+        }
+    }
+}
+
+export component FadeOnKey inherits Rectangle {
+    in property <string> key;
+    in property <duration> duration: 500ms;
+    out property <float> k: App.motion ? shown : 1;
+    property <float> shown: 1;
+    property <bool> snap;
+    animate shown { duration: root.snap ? 0ms : root.duration; easing: ease-in-out; }
+    changed key => {
+        if App.motion {
+            self.snap = true;
+            self.shown = 0;
+            go.running = true;
+        }
+    }
+    go := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.snap = false;
+            root.shown = 1;
+        }
+    }
+}
+
+export component Icon inherits Image {
+    in property <length> size: 24px;
+    width: size;
+    height: size;
+    image-fit: contain;
+}
+
+export component HoverIcon inherits Rectangle {
+    in property <image> source <=> glyph.source;
+    in property <brush> colorize <=> glyph.colorize;
+    in property <float> pop-scale: 1;
+    in property <length> pop-shift: 0px;
+    in property <float> alpha: 1;
+    in property <length> size: 24px;
+    in property <bool> zoomed;
+    property <float> zoom: zoomed ? 1.05 : 1;
+    animate zoom { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+    width: size;
+    height: size;
+    pure function pixel-offset(pos: length) -> length { return round(pos / 1phx) * 1phx - pos; }
+    glyph := Icon {
+        x: root.pixel-offset(root.absolute-position.x) + root.pop-shift;
+        y: root.pixel-offset(root.absolute-position.y);
+        size: root.size;
+        opacity: root.alpha;
+        transform-scale: root.zoom * root.pop-scale;
+    }
+}
+
+export component ButtonArea inherits TouchArea {
+    in property <string> label;
+    out property <bool> focused: keyboard.has-focus;
+    mouse-cursor: MouseCursor.pointer;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    keyboard := FocusScope {
+        width: 0px;
+        enabled: root.enabled && root.label != "";
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == Key.Space {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+export component MaterialSwitch inherits Rectangle {
+    in property <bool> on;
+    width: 52px;
+    height: 32px;
+    border-radius: 16px;
+    border-width: on ? 0px : 2px;
+    border-color: Theme.outline;
+    background: on ? Theme.primary : Theme.surface-container-highest;
+    animate background { duration: App.motion ? Theme.duration-transition : 0ms; }
+    Rectangle {
+        x: root.on ? parent.width - self.width - 4px : 8px;
+        width: root.on ? 24px : 16px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.on ? Theme.on-primary : Theme.outline;
+        animate x, width { duration: App.motion ? Theme.duration-transition : 0ms; }
+        if root.on: Icon { source: MaterialIcons.check; size: 16px; colorize: Theme.primary; }
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <length> size: 24px;
+    in property <brush> tint: Theme.on-surface;
+    in property <brush> hover-color: Theme.on-surface;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: size + 8px;
+    height: size + 8px;
+    Icon {
+        source: icon;
+        size: size;
+        colorize: !enabled ? Theme.disabled-container : ta.has-hover ? hover-color : tint;
+        animate colorize { duration: App.motion ? Theme.duration-transition : 0ms; }
+    }
+    ta := TouchArea {
+        enabled: enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component BarButton inherits Rectangle {
+    in property <image> icon;
+    in property <length> icon-size: 24px;
+    in property <bool> enabled: true;
+    in property <bool> active;
+    in property <brush> ink: Theme.on-surface-variant;
+    in property <brush> ink-hover: Theme.on-surface;
+    in property <brush> ink-active: Theme.primary;
+    in property <bool> grow-on-hover;
+    in property <bool> animate-like;
+    in property <bool> smooth-color: grow-on-hover;
+    in property <brush> ink-off: Theme.disabled-ink;
+    in property <bool> scroll-volume;
+    in property <string> tip;
+    in property <bool> show-tip: true;
+    out property <bool> hovered: ta.has-hover;
+    callback clicked;
+    width: 32px;
+    height: 32px;
+    border-radius: self.height / 2;
+    border-width: ta.focused ? 2px : 0px;
+    border-color: Theme.primary;
+    background: ta.pressed ? Theme.pressed-layer : ta.has-hover ? Theme.hover-layer : transparent;
+    animate background { duration: App.motion ? Theme.duration-transition : 0ms; }
+    property <string> shown-tip: root.show-tip && ta.has-hover && root.enabled ? root.tip : "";
+    property <string> last-tip;
+    changed shown-tip => {
+        if self.shown-tip != "" {
+            App.tip = self.shown-tip;
+            App.tip-x = self.absolute-position.x + self.width / 2;
+            App.tip-y = self.absolute-position.y - 6px;
+            App.tip-above = true;
+            App.tip-below = false;
+        } else if App.tip == self.last-tip {
+            App.tip = "";
+        }
+        self.last-tip = self.shown-tip;
+    }
+    reaction := LikePop { width: 0px; height: 0px; liked: root.animate-like && App.liked; }
+    HoverIcon {
+        source: icon;
+        size: root.icon-size;
+        pop-scale: App.motion && root.animate-like ? reaction.scale : 1;
+        pop-shift: App.motion && root.animate-like ? reaction.shift : 0px;
+        zoomed: root.grow-on-hover && ta.has-hover && root.enabled;
+        colorize: !enabled ? ink-off : active ? ink-active : ta.has-hover ? ink-hover : ink;
+        animate colorize { duration: App.motion && root.smooth-color ? Theme.duration-transition : 0ms; easing: ease; }
+    }
+    ta := ButtonArea {
+        label: root.tip;
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+        scroll-event(e) => {
+            if !root.scroll-volume {
+                return reject;
+            }
+            App.set-volume(App.wheel-volume(e.delta-y));
+            accept
+        }
+    }
+}
+
+export component SoftPanel inherits Rectangle {
+    in property <color> panel-color: Theme.surface-container-high;
+    in property <length> enter-distance: 0px;
+    out property <length> enter-offset: App.motion && !root.frosted ? enter-distance : 0px;
+    init => { root.enter-offset = 0px; }
+    animate enter-offset { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease-out; }
+    property <bool> frosted: App.motion && self.width <= 560px && self.height <= 680px;
+    border-radius: 20px;
+    background: frosted ? panel-color.with-alpha(Theme.dark ? 0.75 : 0.79) : panel-color;
+    backdrop-blur: frosted ? 22px : 0px;
+}
+
+export component TextTooltip inherits Rectangle {
+    in property <string> text;
+    in property <bool> hovered;
+    in property <bool> below;
+    property <string> pending: root.hovered ? root.text : "";
+    property <string> last-tip;
+    changed pending => {
+        if self.pending != "" {
+            App.tip-x = self.absolute-position.x + self.width / 2;
+            App.tip-y = self.absolute-position.y + (root.below ? self.height + 8px : -8px);
+            App.tip-above = !root.below;
+            App.tip-below = root.below;
+            App.tip = self.pending;
+        } else if App.tip == self.last-tip {
+            App.tip = "";
+        }
+        self.last-tip = self.pending;
+    }
+}
+
+export component TipLayer inherits Rectangle {
+    property <string> pending: App.tip;
+    property <string> shown;
+    changed pending => { self.shown = ""; }
+    Timer {
+        interval: 600ms;
+        running: root.pending != "" && root.shown != root.pending;
+        triggered => { root.shown = root.pending; }
+    }
+    if root.shown != "": Rectangle {
+        property <length> w: min(measure.preferred-width + 20px, min(440px, root.width - 8px));
+        x: clamp(App.tip-above || App.tip-below ? App.tip-x - self.w / 2 : App.tip-x, 4px, root.width - self.w - 4px);
+        y: clamp(App.tip-above ? App.tip-y - self.height : App.tip-below ? App.tip-y : App.tip-y - self.height / 2,
+            4px, root.height - self.height - 4px);
+        width: self.w;
+        height: clamp(label.preferred-height + 14px, 28px, root.height - 8px);
+        border-radius: 8px;
+        background: Theme.inverse-surface;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: #00000040;
+
+        measure := Text {
+            visible: false;
+            text: root.shown;
+            font-size: Theme.font-size-label-s;
+            font-weight: 500;
+        }
+        label := Text {
+            x: 10px;
+            width: parent.width - 20px;
+            text: root.shown;
+            wrap: word-wrap;
+            overflow: elide;
+            vertical-alignment: center;
+            font-size: Theme.font-size-label-s;
+            font-weight: 500;
+            color: Theme.inverse-on-surface;
+        }
+    }
+}
+
+export component CircleButton inherits Rectangle {
+    in property <image> icon;
+    in property <length> diameter: 40px;
+    in property <length> icon-size: 24px;
+    in property <brush> icon-color: Theme.on-surface;
+    callback clicked;
+    width: diameter;
+    height: diameter;
+    border-radius: diameter / 2;
+    background: ta.pressed ? Theme.state-pressed
+        : ta.has-hover ? Theme.state-hover
+        : Theme.surface-container-highest;
+    animate background { duration: App.motion ? Theme.duration-transition : 0ms; }
+    Icon { source: icon; size: icon-size; colorize: icon-color; }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component PillButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    in property <length> horizontal-padding: 20px;
+    callback clicked;
+    height: 40px;
+    width: label.preferred-width + (has-icon ? 18px + 8px : 0px) + 2 * horizontal-padding;
+    border-radius: self.height / 2;
+    border-width: ta.focused ? 2px : 0px;
+    border-color: primary ? Theme.on-primary : Theme.primary;
+    background: !enabled ? Theme.disabled-container : primary
+        ? (ta.pressed ? Theme.primary-pressed : ta.has-hover ? Theme.primary-hover : Theme.primary)
+        : (ta.pressed ? Theme.on-secondary-container.mix(Theme.secondary-container, 0.12) : ta.has-hover ? Theme.on-secondary-container.mix(Theme.secondary-container, 0.08) : Theme.secondary-container);
+    animate background { duration: App.motion ? Theme.duration-transition : 0ms; }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        if has-icon: Icon {
+            y: (parent.height - self.height) / 2;
+            source: icon;
+            size: 18px;
+            colorize: !enabled ? Theme.disabled-ink : primary ? Theme.on-primary : Theme.on-secondary-container;
+        }
+        label := Text {
+            text: root.text;
+            vertical-alignment: center;
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+            color: !enabled ? Theme.disabled-ink : primary ? Theme.on-primary : Theme.on-secondary-container;
+        }
+    }
+    ta := ButtonArea {
+        enabled: root.enabled;
+        label: root.text;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Shimmer inherits Rectangle {
+    background: Theme.shimmer;
+}
+
+export component Pic inherits Image {
+    image-fit: cover;
+    property <float> ratio: max(self.width / 1px * App.dpr / max(1, self.source.width), self.height / 1px * App.dpr / max(1, self.source.height));
+    image-rendering: self.ratio > 0.98 && self.ratio < 1.02 ? pixelated : smooth;
+}
+
+export component Cover inherits Rectangle {
+    in property <image> source;
+    in property <length> radius: Theme.radius-size-m;
+    in property <bool> round;
+    in property <float> alpha: 1;
+    border-radius: round ? self.width / 2 : radius;
+    clip: true;
+    background: root.source.width > 0 ? transparent : Theme.surface-container-highest;
+    Pic {
+        width: parent.width;
+        height: parent.height;
+        source: root.source;
+        opacity: root.alpha;
+    }
+}
+
+export component Field inherits TextInput {
+    selection-background-color: Theme.primary-container;
+    selection-foreground-color: Theme.on-primary-container;
+    callback escape();
+    changed has-focus => {
+        App.text-focused = self.has-focus;
+        if self.has-focus {
+            App.text-x = self.absolute-position.x;
+            App.text-y = self.absolute-position.y;
+            App.text-w = self.width;
+            App.text-h = self.height;
+        }
+    }
+    property <int> blur: App.blur-tick;
+    changed blur => {
+        if self.has-focus {
+            self.clear-focus();
+        }
+    }
+    changed enabled => {
+        if !self.enabled && self.has-focus {
+            self.clear-focus();
+        }
+    }
+    key-pressed(e) => {
+        if e.text == Key.Escape {
+            self.escape();
+            return reject;
+        }
+        if !e.modifiers.control || e.modifiers.alt {
+            return reject;
+        }
+        if e.text == "ф" || e.text == "Ф" || e.text == "a" || e.text == "A" {
+            self.select-all();
+            return accept;
+        }
+        if e.text == "с" || e.text == "С" {
+            self.copy();
+            return accept;
+        }
+        if e.text == "м" || e.text == "М" {
+            self.paste();
+            return accept;
+        }
+        if e.text == "ч" || e.text == "Ч" {
+            self.cut();
+            return accept;
+        }
+        if e.text == "я" || e.text == "Я" {
+            self.undo();
+            return accept;
+        }
+        reject
+    }
+}
+
+export component ArtistLinks inherits Rectangle {
+    in property <[string]> names;
+    in property <string> full-text;
+    in property <length> font-size: Theme.font-size-label-m;
+    in property <brush> ink: Theme.on-surface-variant;
+    in property <brush> ink-hover: Theme.on-surface;
+    in property <bool> links: true;
+    out property <length> content-width: row.preferred-width;
+    callback clicked(int);
+
+    property <bool> truncated: content-width > self.width;
+    clip: true;
+    artist-area := TouchArea {
+        viewport := Rectangle {
+            x: 0;
+            width: max(0px, root.width - (root.truncated ? ellipsis.preferred-width : 0px));
+            clip: true;
+
+            row := HorizontalLayout {
+                x: 0;
+                width: self.preferred-width;
+                alignment: start;
+                for n[i] in root.names: Text {
+                    text: i < root.names.length - 1 ? n + ", " : n;
+                    vertical-alignment: center;
+                    font-size: root.font-size;
+                    font-weight: 500;
+                    color: ta.has-hover && root.links ? root.ink-hover : root.ink;
+                    animate color { duration: App.motion ? Theme.duration-transition : 0ms; }
+                    ta := TouchArea {
+                        enabled: root.links;
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.clicked(i); }
+                    }
+                }
+            }
+        }
+        ellipsis := Text {
+            x: viewport.width;
+            visible: root.truncated;
+            text: "…";
+            vertical-alignment: center;
+            font-size: root.font-size;
+            font-weight: 500;
+            color: root.ink;
+        }
+    }
+    TextTooltip {
+        text: root.truncated ? root.full-text : "";
+        hovered: artist-area.has-hover && root.width > 0px;
+    }
+}
+
+export component ExplicitMark inherits Rectangle {
+    in property <brush> ink: Theme.on-surface-variant;
+    in property <length> size: 18px;
+    width: size;
+    height: size;
+    Image {
+        width: root.size;
+        height: root.size;
+        source: Icons.exclamation;
+        colorize: ta.has-hover ? Theme.on-surface : root.ink;
+        image-fit: contain;
+    }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        changed has-hover => {
+            if self.has-hover {
+                App.hint-x = root.absolute-position.x + root.width / 2;
+                App.hint-y = root.absolute-position.y;
+                App.hint-open = true;
+            } else {
+                App.hint-open = false;
+            }
+        }
+        clicked => {
+            App.hint-x = root.absolute-position.x + root.width / 2;
+            App.hint-y = root.absolute-position.y;
+            App.hint-open = true;
+        }
+    }
+}
+
+export component NavCircle inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    border-width: ta.focused ? 2px : 0px;
+    border-color: Theme.primary;
+    background: !enabled ? Theme.hover-layer : ta.has-hover ? Theme.state-hover : Theme.surface-container-highest;
+    animate background { duration: App.motion ? 150ms : 0ms; }
+    Icon { source: icon; size: 20px; colorize: enabled ? Theme.on-surface : Theme.disabled-ink; }
+    ta := ButtonArea {
+        label: root.label;
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component NavArrows inherits HorizontalLayout {
+    spacing: 8px;
+    NavCircle { icon: MaterialIcons.back; label: T.t("Назад"); enabled: App.can-step-back; clicked => { App.go-back(); } }
+    NavCircle { icon: MaterialIcons.forward; label: T.t("Вперёд"); enabled: App.can-forward; clicked => { App.go-forward(); } }
+}
+
+export component Fade inherits Rectangle {
+    in property <length> rise: 0px;
+    property <float> k: App.motion ? 0 : 1;
+    init => { k = 1; }
+    animate k { duration: App.motion ? 160ms : 0ms; easing: ease-out; }
+    Rectangle {
+        y: (1 - root.k) * root.rise;
+        width: root.width;
+        height: root.height;
+        opacity: root.k;
+        @children
+    }
+}
+
+export component CarouselMemory {
+    in property <string> key;
+    in-out property <int> first;
+    in property <int> count;
+    in property <int> last;
+    in-out property <bool> animate;
+    property <int> seq: App.scroll-seq;
+    width: 0px;
+    height: 0px;
+    function clamp-first() {
+        if root.count > 0 && root.first > max(0, root.last) {
+            root.first = max(0, root.last);
+        }
+    }
+    function restore() {
+        root.animate = false;
+        root.first = App.carousel-first(root.key);
+        root.clamp-first();
+    }
+    init => { root.restore(); }
+    changed seq => { root.restore(); }
+    changed count => { root.clamp-first(); }
+    changed first => { App.carousel-moved(root.key, root.first); }
+}
+
+export component ScrollBar inherits Rectangle {
+    in-out property <length> content-y;
+    in property <length> content-height;
+    in property <bool> field-focused;
+    in property <bool> remember: true;
+    in property <bool> persistent;
+    property <length> hit-width: persistent ? 12px : 24px;
+    property <length> inset: persistent ? 4px : 8px;
+    property <length> range: max(0px, root.content-height - root.height);
+    property <length> size: min(root.height, max(32px, root.height * min(1, root.height / max(1px, root.content-height))));
+    property <float> value: root.range > 0 ? max(0, min(1, -root.content-y / root.range)) : 0;
+    property <length> page: max(1px, floor(root.height * 0.875 / 1px) * 1px);
+    property <bool> scrolling;
+    property <int> seq: App.scroll-seq;
+    function restore() {
+        if root.remember {
+            root.content-y = -min(App.scroll-target, root.range);
+        }
+    }
+    init => { root.restore(); }
+    changed seq => { root.restore(); }
+    changed range => {
+        if App.scroll-hold {
+            root.restore();
+        }
+    }
+    changed content-y => {
+        if root.remember {
+            if App.scroll-hold && abs(-root.content-y - min(App.scroll-target, root.range)) > 1px {
+                App.scroll-hold = false;
+            }
+            App.scroll-y = -root.content-y;
+        }
+        if !root.persistent {
+            root.scrolling = true;
+            idle.running = true;
+            idle.restart();
+        }
+    }
+    idle := Timer {
+        interval: 200ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.scrolling = false;
+        }
+    }
+
+    thumb := TouchArea {
+        x: root.width - root.hit-width;
+        y: (root.height - root.size) * root.value;
+        width: root.hit-width;
+        height: root.size;
+        enabled: root.range > 0;
+        property <length> grab-y;
+        property <float> grab-value;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                self.grab-y = self.absolute-position.y + self.mouse-y;
+                self.grab-value = root.value;
+            }
+        }
+        moved => {
+            if self.pressed && root.height > root.size {
+                root.content-y = -root.range * max(0, min(1, self.grab-value
+                    + (self.absolute-position.y + self.mouse-y - self.grab-y) / (root.height - root.size)));
+            }
+        }
+        Rectangle {
+            y: root.inset;
+            width: root.hit-width - 2 * root.inset;
+            height: max(0px, parent.height - 2 * root.inset);
+            border-radius: self.width / 2;
+            visible: root.range > 0 && (root.persistent || root.scrolling || thumb.pressed);
+            background: thumb.has-hover || thumb.pressed ? Theme.primary : root.persistent ? Theme.outline : Theme.disabled-container;
+        }
+    }
+
+    keys := FocusScope {
+        focus-on-click: false;
+        init => {
+            if root.remember && !App.fullscreen {
+                self.focus();
+            }
+        }
+        key-pressed(e) => {
+            if e.modifiers.shift || e.modifiers.alt || e.modifiers.meta {
+                return reject;
+            }
+            if e.text == Key.Home {
+                root.content-y = 0px;
+                return accept;
+            }
+            if e.text == Key.End {
+                root.content-y = -root.range;
+                return accept;
+            }
+            if e.modifiers.control {
+                return reject;
+            }
+            if e.text == Key.PageDown {
+                root.content-y = max(-root.range, root.content-y - root.page);
+                return accept;
+            }
+            if e.text == Key.PageUp {
+                root.content-y = min(0px, root.content-y + root.page);
+                return accept;
+            }
+            reject
+        }
+    }
+    changed field-focused => {
+        if !root.field-focused && !App.fullscreen {
+            keys.focus();
+        }
+    }
+    property <bool> fullscreen: App.fullscreen;
+    changed fullscreen => {
+        if !root.fullscreen {
+            keys.focus();
+        }
+    }
+}

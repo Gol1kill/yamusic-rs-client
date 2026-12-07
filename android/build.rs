@@ -1,0 +1,6 @@
+const APP_NAME: &str = "Яндекс Музыка RS";
+
+fn main() {
+    println!("cargo:rustc-env=APP_NAME={APP_NAME}");
+    slint_build::compile("ui/app.slint").unwrap();
+}

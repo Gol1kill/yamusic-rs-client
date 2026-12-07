@@ -1,0 +1,235 @@
+
+import { Theme } from "theme.slint";
+import { Icons, MaterialIcons, Icon, Cover, Shimmer, NavArrows, Field, ScrollBar, PillButton, ButtonArea } from "widgets.slint";
+import { T, App, ChartRow } from "state.slint";
+import { TrackRow, BlockHeader, Tab, ChartLine } from "rows.slint";
+import { Shelf, CarouselArrow } from "shelf.slint";
+
+export component SearchPage inherits Rectangle {
+    property <length> pad: 25px;
+    property <bool> typing: App.search-text != "";
+    property <length> header-h: typing ? 96px : 160px;
+    property <length> col-w: (self.width - 2 * pad - 24px) / 2;
+    property <bool> tracks-only: App.search-tracks-only;
+    property <int> result-columns: !tracks-only && self.width >= 820px ? 2 : 1;
+    property <length> result-width: result-columns == 2 ? col-w : self.width - 2 * pad;
+    property <bool> no-results: App.sr-tracks.length == 0
+        && (tracks-only || (App.sr-artists.length == 0 && App.sr-albums.length == 0 && App.sr-playlists.length == 0));
+    changed tracks-only => {
+        if !App.scroll-hold {
+            flick.content-y = 0px;
+        }
+    }
+    changed typing => {
+        if !App.scroll-hold {
+            flick.content-y = 0px;
+        }
+    }
+    property <int> tab: App.search-tab;
+    changed tab => {
+        if !App.scroll-hold {
+            flick.content-y = 0px;
+        }
+    }
+
+    flick := Flickable {
+        content-height: header-h + content.preferred-height;
+
+        content := VerticalLayout {
+            y: header-h;
+            padding-left: pad;
+            padding-right: pad;
+            padding-bottom: 40px;
+            spacing: 0;
+            alignment: start;
+
+            if !typing && App.search-tab == 0: VerticalLayout {
+                spacing: 0;
+                if App.search-loading: Rectangle {
+                    height: 300px;
+                    for i in 5: Shimmer {
+                        x: i * 202px;
+                        y: 44px;
+                        width: 186px;
+                        height: 186px;
+                        border-radius: Theme.radius-size-l;
+                    }
+                }
+                Shelf { title: T.t("Подборки музыки"); block: "search-mixes"; items: App.search-mixes; size: 186px; mix: true; }
+                Shelf { title: T.t("Вы могли пропустить"); block: "search-missed"; items: App.search-missed; size: 186px; }
+                Shelf { title: T.t("Больше новой музыки"); block: "search-newpl"; items: App.search-newpl; size: 186px; }
+                if App.search-chart.length > 0: Rectangle {
+                    height: 44px + 4 * 56px + 40px;
+                    BlockHeader { x: 0; y: 0; text: T.t("Чарт"); clicked => { App.open-card("chart", 0); } }
+                    for r[i] in App.search-chart: ChartLine {
+                        x: floor(i / 4) * (col-w + 24px);
+                        y: 44px + mod(i, 4) * 56px;
+                        width: col-w;
+                        visible: i < 8;
+                        line: r;
+                        index: i;
+                        play => { App.play-chart(i); }
+                        like => { App.like-chart(i); }
+                    }
+                }
+            }
+
+            if !typing && App.search-tab == 1: VerticalLayout {
+                if App.search-history.length == 0: Text {
+                    text: T.t("Здесь появится то, что вы искали");
+                    font-size: Theme.font-size-label-m;
+                    font-weight: 500;
+                    color: Theme.on-surface-variant;
+                }
+                Shelf { title: T.t("История поиска"); block: "search-history"; items: App.search-history; size: 186px; }
+            }
+
+            if typing: VerticalLayout {
+                spacing: 0;
+                if App.results-loading: Rectangle {
+                    height: 4 * 56px;
+                    for i in root.result-columns * 4: Rectangle {
+                        x: floor(i / 4) * (col-w + 24px);
+                        y: mod(i, 4) * 56px;
+                        width: root.result-width;
+                        height: 52px;
+                        Shimmer { x: 8px; width: 40px; height: 40px; border-radius: 8px; }
+                        Shimmer { x: 60px; y: 12px; width: min(160px, parent.width / 2); height: 12px; border-radius: 6px; }
+                        Shimmer { x: 60px; y: 30px; width: min(96px, parent.width / 3); height: 10px; border-radius: 5px; }
+                    }
+                }
+                if !App.results-loading && (App.results-error || root.no-results): Rectangle {
+                    height: 184px;
+                    border-radius: 24px;
+                    background: Theme.surface-container-low;
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 10px;
+                        alignment: center;
+                        Text {
+                            text: App.results-error ? T.t("Не удалось загрузить результаты") : T.t("Ничего не нашлось");
+                            horizontal-alignment: center;
+                            font-size: Theme.font-size-headline-m;
+                            font-weight: 650;
+                            color: Theme.on-surface;
+                        }
+                        if App.results-error: HorizontalLayout {
+                            alignment: center;
+                            PillButton { text: T.t("Повторить поиск"); primary: true; clicked => { App.search-retry(); } }
+                        }
+                        if !App.results-error: Text {
+                            text: T.t("Попробуйте другое название трека, альбома или исполнителя.");
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                            font-size: Theme.font-size-label-m;
+                            color: Theme.on-surface-variant;
+                        }
+                    }
+                }
+                if App.sr-tracks.length > 0 && !App.results-error: Rectangle {
+                    property <int> count: tracks-only ? App.sr-tracks.length : min(8, App.sr-tracks.length);
+                    property <int> row-count: max(1, ceil(count / (root.result-columns * 1.0)));
+                    height: 44px + row-count * 56px + 40px;
+                    if !tracks-only: BlockHeader {
+                        x: 0;
+                        y: 0;
+                        text: T.t("Треки");
+                        clicked => { App.open-search-tracks(); }
+                    }
+                    if tracks-only: Text {
+                        x: 0;
+                        y: 0;
+                        text: T.t("Треки");
+                        font-size: Theme.font-size-headline-m;
+                        font-weight: 700;
+                        color: Theme.on-surface;
+                    }
+                    for t[i] in App.sr-tracks: TrackRow {
+                        x: tracks-only ? 0px : floor(i / row-count) * (col-w + 24px);
+                        y: 44px + mod(i, row-count) * 56px;
+                        width: root.result-width;
+                        visible: i < count;
+                        item: t;
+                        block: "results";
+                        index: i;
+                        play => { App.play-result(i); }
+                        like => { App.like-result(i); }
+                    }
+                }
+                if !tracks-only && !App.results-error: Shelf { title: T.t("Исполнители"); block: "sr-artists"; items: App.sr-artists; size: 186px; arrows: false; }
+                if !tracks-only && !App.results-error: Shelf { title: T.t("Альбомы"); block: "sr-albums"; items: App.sr-albums; size: 186px; arrows: false; }
+                if !tracks-only && !App.results-error: Shelf { title: T.t("Плейлисты"); block: "sr-playlists"; items: App.sr-playlists; size: 186px; arrows: false; }
+            }
+        }
+
+        Rectangle {
+            y: 0;
+            height: header-h;
+
+            nav := NavArrows {
+                x: pad;
+                y: field-box.y + (field-box.height - self.preferred-height) / 2;
+            }
+
+            field-box := Rectangle {
+                x: nav.x + nav.preferred-width + 12px;
+                y: 24px;
+                width: max(0px, parent.width - self.x - pad);
+                height: 52px;
+                border-radius: 26px;
+                background: Theme.surface-container-high;
+                border-width: field.has-focus ? 2px : 0px;
+                border-color: Theme.primary;
+                Icon { x: 12px; source: MaterialIcons.search; size: 24px; colorize: Theme.on-surface; }
+                if App.search-text == "": Text {
+                    x: 48px;
+                    text: T.t("Что вы чувствуете или ищете?");
+                    font-size: Theme.font-size-label-m;
+                    font-weight: 500;
+                    color: Theme.on-surface-variant;
+                }
+                field := Field {
+                    x: 48px;
+                    width: parent.width - 96px;
+                    text <=> App.search-text;
+                    font-size: Theme.font-size-label-m;
+                    font-weight: 500;
+                    color: Theme.on-surface;
+                    vertical-alignment: center;
+                    accessible-label: T.t("Поиск");
+                    edited => { App.search-edited(self.text); }
+                }
+                if App.search-text != "": Rectangle {
+                    x: parent.width - 40px;
+                    width: 32px;
+                    height: 32px;
+                    Icon { source: MaterialIcons.close; size: 20px; colorize: Theme.on-surface-variant; }
+                    ButtonArea {
+                        label: T.t("Очистить поиск");
+                        clicked => {
+                            App.search-text = "";
+                            App.search-edited("");
+                            field.focus();
+                        }
+                    }
+                }
+            }
+
+            if !typing: HorizontalLayout {
+                x: pad;
+                y: 104px;
+                height: 36px;
+                spacing: 8px;
+                alignment: start;
+                Tab { text: T.t("Популярное"); selected: App.search-tab == 0; clicked => { App.search-tab = 0; } }
+                Tab { text: T.t("История"); selected: App.search-tab == 1; clicked => { App.search-tab = 1; } }
+            }
+        }
+    }
+
+    ScrollBar {
+        content-y <=> flick.content-y;
+        content-height: flick.content-height;
+        field-focused: field.has-focus;
+    }
+}

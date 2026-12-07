@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launcher_background">#513876</color>
+    <style name="App" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowTranslucentStatus">true</item>
+    </style>
+</resources>

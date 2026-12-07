@@ -1,0 +1,184 @@
+
+import { Theme } from "theme.slint";
+import { Icons, MaterialIcons, Icon, Cover, ButtonArea, ScrollBar } from "widgets.slint";
+import { T, App } from "state.slint";
+import { TrackRow } from "rows.slint";
+import { HeaderButton } from "list.slint";
+
+component Heading inherits Text {
+
+    font-size: Theme.font-size-headline-xs;
+    font-weight: 700;
+    color: Theme.on-surface;
+}
+
+export component TrackCard inherits Rectangle {
+    width: 430px;
+    background: Theme.surface-container-high;
+    border-radius: Theme.radius-size-xxl;
+    border-width: 1px;
+    border-color: Theme.outline-variant.with-alpha(0.65);
+    clip: true;
+    TouchArea { }
+
+    property <length> pad: Theme.spacer-size-xl;
+    property <bool> full-lyrics;
+    changed visible => { self.full-lyrics = false; }
+
+    flick := Flickable {
+        x: 1px;
+        y: 12px;
+        width: root.width - 2px;
+        height: max(0px, root.height - 24px);
+        content-height: body.preferred-height;
+        body := VerticalLayout {
+            x: pad;
+            width: root.width - 2px - 2 * pad;
+            height: self.preferred-height;
+            padding-top: 8px;
+            padding-bottom: 12px;
+            spacing: Theme.spacer-size-l;
+            alignment: start;
+
+            VerticalLayout {
+                spacing: 4px;
+                Text {
+                    text: T.t("Трек");
+                    font-size: Theme.font-size-label-m;
+                    font-weight: 500;
+                    color: Theme.on-surface-variant;
+                }
+                Text {
+                    width: body.width - 44px;
+                    text: App.track-card-title;
+                    wrap: word-wrap;
+                    font-size: Theme.font-size-headline-xl;
+                    font-weight: 650;
+                    color: Theme.on-surface;
+                }
+                Text {
+                    text: App.track-card-artists;
+                    overflow: elide;
+                    font-size: Theme.font-size-label-m;
+                    font-weight: 500;
+                    color: Theme.on-surface-variant;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                HeaderButton { primary: true; icon: MaterialIcons.play; text: T.t("Слушать"); clicked => { App.track-card-action("play"); } }
+                HeaderButton { icon: App.track-card-liked ? MaterialIcons.liked : MaterialIcons.like; action-label: T.t("Нравится"); clicked => { App.track-card-action("like"); } }
+                more := HeaderButton {
+                    icon: MaterialIcons.more;
+                    action-label: T.t("Ещё");
+                    clicked => { App.track-card-menu(self.absolute-position.x, self.absolute-position.y + self.height + 4px); }
+                }
+            }
+
+            if App.track-card-album != "": VerticalLayout {
+                spacing: Theme.spacer-size-m;
+                Heading { text: T.t("Альбом"); }
+                Rectangle {
+                    height: 56px;
+                    border-radius: Theme.radius-size-m;
+                    background: album-ta.has-hover ? Theme.hover-layer : transparent;
+                    Cover {
+                        x: 0;
+                        width: 56px;
+                        height: 56px;
+                        radius: Theme.radius-size-s;
+                        source: App.track-card-album-cover;
+                    }
+                    Text {
+                        x: 68px;
+                        y: 8px;
+                        width: parent.width - 68px - 28px;
+                        text: App.track-card-album;
+                        overflow: elide;
+                        font-size: 18px;
+                        font-weight: 700;
+                        color: Theme.on-surface;
+                    }
+                    Text {
+                        x: 68px;
+                        y: 32px;
+                        text: App.track-card-album-sub;
+                        font-size: Theme.font-size-label-s;
+                        font-weight: 500;
+                        color: Theme.on-surface-variant;
+                    }
+                    Icon {
+                        x: parent.width - 24px;
+                        source: Icons.arrow-right-small;
+                        size: 20px;
+                        colorize: Theme.on-surface-variant;
+                    }
+                    album-ta := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { App.track-card-action("album"); }
+                    }
+                }
+            }
+
+            if App.track-card-lyrics.length > 0: VerticalLayout {
+                spacing: Theme.spacer-size-m;
+                Heading { text: T.t("Текст"); }
+                for line[i] in root.full-lyrics ? App.track-card-lyrics : App.track-card-lyrics-preview: Text {
+                    text: line;
+                    wrap: word-wrap;
+                    font-size: Theme.font-size-label-l;
+                    font-weight: 500;
+                    color: root.full-lyrics || i < 2 ? Theme.on-surface : Theme.on-surface-variant;
+                }
+                if !root.full-lyrics && App.track-card-lyrics.length > 4: Text {
+                    text: T.t("Читать полностью");
+                    font-size: Theme.font-size-label-m;
+                    font-weight: 500;
+                    color: read-ta.has-hover ? Theme.on-surface : Theme.on-surface-variant;
+                    read-ta := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.full-lyrics = true; }
+                    }
+                }
+            }
+
+            if App.track-card-similar.length > 0: VerticalLayout {
+                spacing: Theme.spacer-size-m;
+                Heading { text: T.t("Похожие треки"); }
+                for item[i] in App.track-card-similar: TrackRow {
+                    height: 56px;
+                    item: item;
+                    block: "track-card";
+                    index: i;
+                    play => { App.track-card-row(i, false); }
+                    like => { App.track-card-row(i, true); }
+                }
+            }
+        }
+    }
+
+    if flick.content-height > flick.height: ScrollBar {
+        x: root.width - self.width - 4px;
+        y: flick.y;
+        height: flick.height;
+        remember: false;
+        content-height: flick.content-height;
+        content-y <=> flick.content-y;
+    }
+
+    close := Rectangle {
+        x: parent.width - self.width - pad;
+        y: pad;
+        width: 32px;
+        height: 32px;
+        border-radius: 16px;
+        background: close-ta.has-hover ? Theme.state-hover : Theme.surface-container-highest;
+        Icon { source: MaterialIcons.close; size: 20px; colorize: Theme.on-surface; }
+        close-ta := ButtonArea {
+            label: T.t("Закрыть");
+            clicked => { App.close-track-card(); }
+        }
+    }
+}

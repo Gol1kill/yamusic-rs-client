@@ -1,0 +1,447 @@
+
+export struct Icons {
+    logo: image,
+    search: image,
+    play: image,
+    pause: image,
+    like: image,
+    liked: image,
+    tab-wave: image,
+    tab-home: image,
+    tab-concerts: image,
+    tab-collection: image,
+    chevron-down: image,
+    queue: image,
+    share: image,
+    more: image,
+    dislike: image,
+    repeat: image,
+    repeat-one: image,
+    shuffle: image,
+    shuffle-on: image,
+    lyrics: image,
+    download: image,
+    timer: image,
+    sound: image,
+    listeners: image,
+    explicit: image,
+    info: image,
+    add: image,
+    fullscreen: image,
+    arrow-right: image,
+    check: image,
+    sort: image,
+    text: image,
+    trailer: image,
+    play-small: image,
+    chart: image,
+    book: image,
+    kids: image,
+    podcast: image,
+    clip: image,
+    best: image,
+    playlist: image,
+    album: image,
+    profile: image,
+    logout: image,
+    open: image,
+}
+
+export struct WheelCard {
+    name: string,
+    description: string,
+    cover: image,
+    round: bool,
+    blob: image,
+}
+
+export struct Row {
+    title: string,
+    subtitle: string,
+    cover: image,
+    explicit: bool,
+}
+
+export struct ArtistCard {
+    name: string,
+    listeners: string,
+    photo: image,
+    color: color,
+    liked: bool,
+}
+
+export global Now {
+    in property <Icons> icons;
+    in property <bool> has-track;
+    in property <string> track-id;
+    in property <string> source: "Моя волна";
+    in property <string> title;
+    in property <string> version;
+    in property <string> artists;
+    in property <string> artist;
+    in property <bool> explicit;
+    in property <image> cover;
+    in property <image> cover-big;
+    in property <image> avatar;
+    in property <image> cutout;
+    in property <color> bg: #1f1f1f;
+    in property <bool> playing;
+    in property <bool> loading;
+    in property <bool> liked;
+    in property <bool> disliked;
+    in property <float> progress;
+    in property <float> duration;
+    in property <string> position-text: "0:00";
+    in property <string> duration-text: "0:00";
+    in property <string> status;
+    in property <int> repeat;
+    in property <bool> shuffle;
+    in property <bool> has-lyrics;
+    in property <[string]> lyrics;
+    in property <int> lyric: -1;
+    in-out property <bool> lyrics-mode;
+    in property <[ArtistCard]> artist-cards;
+    in property <[Row]> similar;
+    in property <[Row]> playlists;
+    in property <[Row]> queue;
+    in property <int> quality;
+    in property <bool> timer-on;
+    in property <string> timer-left;
+
+    callback play-pause();
+    callback next();
+    callback prev();
+    callback like();
+    callback dislike();
+    callback seek(string, float);
+    pure callback format-time(float) -> string;
+    callback toggle-repeat();
+    callback toggle-shuffle();
+    callback track-wave();
+    callback share();
+    callback download();
+    in-out property <string> toast;
+    callback trailer();
+    callback play-similar(int);
+    callback add-to-playlist(int);
+    callback like-artist(int);
+    callback jump(int);
+    callback set-quality(int);
+    callback start-timer(int, bool);
+    callback stop-timer();
+    callback open-artist(int);
+    callback open-album();
+    callback open-source();
+    callback open-playlists();
+    in property <string> pill;
+    callback back-to-wave();
+}
+
+export component DragFlickable inherits Flickable {
+    mouse-drag-pan-enabled: T.drag-replaying;
+}
+
+export component TapArea inherits Rectangle {
+    in property <bool> enabled: true;
+    out property <bool> pressed: input.pressed;
+    callback press-started();
+    callback tapped();
+    property <bool> dragged;
+    property <duration> pressed-at;
+
+    input := TouchArea {
+        enabled: root.enabled;
+        property <bool> outside-tap-slop: abs(self.mouse-x - self.pressed-x) >= 8px
+            || abs(self.mouse-y - self.pressed-y) >= 8px;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.dragged = false;
+                root.pressed-at = animation-tick();
+                root.press-started();
+            } else if event.kind == PointerEventKind.move && self.pressed && self.outside-tap-slop && !root.dragged {
+                root.dragged = true;
+                if event.touch-finger-id != 0 && animation-tick() - root.pressed-at >= 380ms {
+                    T.drag-replay-pending = true;
+                    T.replay-drag(root.absolute-position.x + self.pressed-x, root.absolute-position.y + self.pressed-y,
+                        root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y);
+                }
+            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                T.drag-replay-pending = false;
+            }
+        }
+        clicked => {
+            if !root.dragged && !self.outside-tap-slop {
+                root.tapped();
+            }
+        }
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <length> icon-size: 24px;
+    in property <color> tint: T.fg;
+    in property <string> label;
+    callback clicked();
+    width: 48px;
+    height: 48px;
+    border-radius: self.width / 2;
+    background: touch.pressed ? T.fg.with-alpha(0.10) : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Image {
+        source: root.icon;
+        width: root.icon-size;
+        height: root.icon-size;
+        colorize: root.tint;
+    }
+    touch := TapArea {
+        tapped => { root.clicked(); }
+    }
+}
+
+export component SurfaceReveal inherits Rectangle {
+    out property <length> enter-offset: T.motion-scale > 0 ? 8px : 0px;
+    init => { self.enter-offset = 0px; }
+    animate enter-offset {
+        duration: T.motion-medium;
+        easing: cubic-bezier(0.2, 0, 0, 1);
+    }
+}
+
+export component SkipIcon inherits Path {
+    in property <bool> forward;
+    width: 24px;
+    height: 24px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    fill: #fff;
+    commands: root.forward
+        ? "M16 4.2h3v15.6h-3z M4.5 5.6c0-1 1.1-1.6 1.9-1l9.1 6.4c.7.5.7 1.5 0 2L6.4 19.4c-.8.6-1.9 0-1.9-1z"
+        : "M5 4.2h3v15.6H5z M19.5 5.6c0-1-1.1-1.6-1.9-1L8.5 11c-.7.5-.7 1.5 0 2l9.1 6.4c.8.6 1.9 0 1.9-1z";
+}
+
+export component DeviceIcon inherits Path {
+    width: 24px;
+    height: 24px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: #ffffffe6;
+    stroke-width: 1.8px;
+    commands: "M11 16H5.5A1.5 1.5 0 0 1 4 14.5v-9A1.5 1.5 0 0 1 5.5 4h12A1.5 1.5 0 0 1 19 5.5V8 M4 20h7 M14 12.5c0-1 1.6-1.6 3.5-1.6s3.5.6 3.5 1.6v6.5c0 1-1.6 1.6-3.5 1.6S14 20 14 19z M14 12.5c0 1 1.6 1.6 3.5 1.6s3.5-.6 3.5-1.6";
+}
+
+export component CollapseIcon inherits Path {
+    width: 24px;
+    height: 24px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: #fff;
+    stroke-width: 2px;
+    commands: "M14 4v6h6 M14 10l6.5-6.5 M10 20v-6H4 M10 14l-6.5 6.5";
+}
+
+export component Cover inherits Rectangle {
+    in property <image> source;
+    in property <length> radius: 6px;
+    border-radius: self.radius;
+    clip: true;
+    background: T.card;
+    if root.source.width == 0: Image {
+        width: min(parent.width, parent.height) * 0.40;
+        height: self.width;
+        source: @image-url("../../icons/material/wave.svg");
+        colorize: T.muted;
+    }
+    if root.source.width > 0: Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.source;
+        image-fit: cover;
+    }
+}
+
+export component TrackRow inherits Rectangle {
+    in property <Row> item;
+    in property <color> fg: T.fg;
+    callback clicked();
+    height: 64px;
+    Cover {
+        x: 28.2px;
+        y: 6px;
+        width: 52px;
+        height: 52px;
+        source: root.item.cover;
+    }
+    Text {
+        x: 92.6px;
+        y: 12.8px;
+        width: max(0px, root.width - self.x - 24px);
+        text: root.item.title;
+        color: root.fg;
+        font-size: 17px;
+        font-weight: 500;
+        overflow: elide;
+    }
+    Text {
+        x: 92.6px;
+        y: 34.9px;
+        width: max(0px, root.width - self.x - 24px);
+        text: root.item.subtitle;
+        color: root.fg.transparentize(0.5);
+        font-size: 14px;
+        overflow: elide;
+    }
+    TapArea {
+        tapped => { root.clicked(); }
+    }
+}
+
+export component Sheet inherits Rectangle {
+    in-out property <bool> open;
+    in property <length> panel-height;
+    in property <color> panel-color: T.sheet;
+    visible: root.open || panel.y < root.height - 1px;
+    property <length> drag: swipe.swiping ? max(0px, swipe.current-position.y - swipe.pressed-position.y) : 0px;
+
+    swipe := SwipeGestureHandler {
+        enabled: root.open && list.content-y >= 0;
+        handle-swipe-down: self.pressed-position.y <= root.height - panel.height + 44px;
+        swiped => {
+            if self.current-position.y - self.pressed-position.y > min(120px, panel.height / 4) {
+                root.open = false;
+            }
+        }
+
+        Rectangle {
+            background: #000000.with-alpha(root.open ? (T.dark ? 0.42 : 0.32) : 0);
+            animate background { duration: T.motion-medium; easing: ease-out; }
+            TapArea {
+                tapped => { root.open = false; }
+            }
+        }
+        panel := Rectangle {
+            property <bool> settled: root.open && !swipe.swiping && self.y == root.height - self.height;
+            property <bool> frosted: self.settled && root.panel-height <= self.height && self.height <= 420px;
+            x: (root.width - self.width) / 2;
+            y: (root.open ? root.height - self.height : root.height) + root.drag;
+            animate y {
+                duration: swipe.swiping ? 0ms : T.motion-panel;
+                easing: cubic-bezier(0.2, 0, 0, 1);
+            }
+            width: min(root.width, 520px);
+            height: min(root.panel-height, max(0px, root.height - 24px));
+            background: self.frosted ? root.panel-color.with-alpha(T.dark ? 0.75 : 0.80) : root.panel-color;
+            backdrop-blur: self.frosted ? 24px : 0px;
+            animate background { duration: self.frosted ? T.motion-short : 0ms; easing: ease-out; }
+            border-top-left-radius: 32px;
+            border-top-right-radius: 32px;
+            clip: true;
+            TouchArea { }
+            list := DragFlickable {
+                content-width: self.width;
+                content-height: max(self.height, root.panel-height);
+                interactive: root.panel-height > self.height;
+                Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: panel.width;
+                    height: root.panel-height;
+                    Rectangle {
+                        y: 8px;
+                        width: 36px;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: T.muted.with-alpha(0.46);
+                    }
+                    @children
+                }
+            }
+        }
+    }
+}
+
+export component QualityOption inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <bool> checked;
+    callback clicked();
+    VerticalLayout {
+        x: 16.7px;
+        width: parent.width - 60px;
+        alignment: start;
+        spacing: 2px;
+        Text {
+            text: root.title;
+            color: T.fg;
+            font-size: 16px;
+        }
+        Text {
+            text: root.text;
+            color: T.fg.with-alpha(0.55);
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+    }
+    if root.checked: Image {
+        x: parent.width - 42px;
+        y: 6px;
+        width: 24px;
+        height: 24px;
+        source: Now.icons.check;
+        colorize: T.fg;
+    }
+    TapArea {
+        tapped => { root.clicked(); }
+    }
+}
+
+export struct MaterialPalette {
+    primary: color,
+    on-primary: color,
+    secondary-container: color,
+    on-secondary-container: color,
+    surface: color,
+    container: color,
+    elevated: color,
+    on-surface: color,
+    on-variant: color,
+    outline: color,
+}
+
+export global T {
+    in property <string> display-font: "Roboto";
+    in property <bool> dark;
+    in property <bool> dynamic-supported;
+    in property <bool> haptics: true;
+    in property <float> motion-scale: 1;
+    out property <duration> motion-short: 140ms * motion-scale;
+    out property <duration> motion-medium: 210ms * motion-scale;
+    out property <duration> motion-panel: 300ms * motion-scale;
+    in property <MaterialPalette> palette: {
+        primary: #654993, on-primary: #ffffff, secondary-container: #e9dff5,
+        on-secondary-container: #221932, surface: #faf7fc, container: #f0ebf4,
+        elevated: #eae4ef, on-surface: #211b25, on-variant: #514a58, outline: #807586
+    };
+    callback feedback(bool);
+    in-out property <bool> drag-replay-pending;
+    in property <bool> drag-replaying;
+    callback replay-drag(length, length, length, length);
+    in property <length> top: 52px;
+    out property <color> primary: palette.primary;
+    out property <color> on-primary: palette.on-primary;
+    out property <color> primary-pressed: on-primary.mix(primary, 0.13);
+    out property <color> selected: palette.secondary-container;
+    out property <color> on-selected: palette.on-secondary-container;
+    out property <color> bg: palette.surface;
+    out property <color> fg: palette.on-surface;
+    out property <color> muted: palette.on-variant;
+    out property <color> card: palette.container;
+    out property <color> pressed-card: palette.on-surface.mix(card, 0.08);
+    out property <color> line: palette.outline.with-alpha(0.30);
+    out property <color> strong: palette.on-surface;
+    out property <color> mini: palette.elevated;
+    out property <color> mini-fill: primary.mix(mini, 0.17);
+    out property <color> sheet: palette.elevated;
+}

@@ -1,0 +1,932 @@
+
+import { DragFlickable, TapArea, Now, IconButton, Cover, TrackRow, SurfaceReveal, T } from "common.slint";
+
+component PillButton inherits Rectangle {
+    in property <image> icon;
+    in property <length> icon-size: 24px;
+    in property <string> label;
+    in property <bool> active;
+    in property <bool> dim;
+    callback clicked();
+    width: 72px;
+    height: 48px;
+    border-radius: 24px;
+    background: root.active ? T.selected : T.card;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Image {
+        source: root.icon;
+        width: root.icon-size;
+        height: root.icon-size;
+        colorize: root.dim ? T.muted.with-alpha(0.52) : root.active ? T.on-selected : T.muted;
+    }
+    TapArea {
+        tapped => { root.clicked(); }
+    }
+}
+
+component LyricsLines inherits Rectangle {
+    in property <length> font-size;
+    in property <length> anchor;
+    in property <length> gap;
+    in property <bool> show-past: true;
+    property <length> target;
+    clip: true;
+    lines := VerticalLayout {
+        y: root.anchor - root.target;
+        animate y {
+            duration: 450ms * T.motion-scale;
+            easing: ease-in-out;
+        }
+        width: root.width;
+        height: self.preferred-height;
+        alignment: start;
+        spacing: root.gap;
+        for line[i] in Now.lyrics: Text {
+            property <bool> active: i == Now.lyric;
+            text: line;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+            font-weight: 700;
+            font-size: root.font-size;
+            color: Now.lyric < 0 || self.active ? T.fg : i < Now.lyric && !root.show-past ? transparent : T.muted.with-alpha(0.68);
+            animate color { duration: T.motion-panel; }
+            init => {
+                if self.active {
+                    root.target = self.y;
+                }
+            }
+            changed active => {
+                if self.active {
+                    root.target = self.y;
+                }
+            }
+        }
+    }
+}
+
+export component MiniPlayer inherits Rectangle {
+    callback clicked();
+    height: 56px;
+    border-radius: 16px;
+    clip: true;
+    background: T.mini;
+    Rectangle {
+        x: 0;
+        y: 0;
+        height: 2px;
+        width: parent.width * clamp(Now.progress, 0, 1);
+        background: T.primary;
+    }
+    TapArea {
+        tapped => { root.clicked(); }
+    }
+    Cover {
+        x: 8px;
+        y: 8px;
+        width: 40px;
+        height: 40px;
+        source: Now.cover;
+    }
+    Text {
+        x: 56px;
+        y: 8.8px;
+        width: parent.width - 56px - 96px;
+        text: Now.title;
+        color: T.fg;
+        font-size: 17px;
+        font-weight: 500;
+        overflow: elide;
+    }
+    Text {
+        x: 56px;
+        y: 30.9px;
+        width: parent.width - 56px - 96px;
+        text: Now.artists;
+        color: T.muted;
+        font-size: 14px;
+        overflow: elide;
+    }
+    IconButton {
+        x: parent.width - 90px;
+        y: 4px;
+        width: 48px;
+        icon: Now.liked ? Now.icons.liked : Now.icons.like;
+        tint: Now.liked ? T.primary : T.muted;
+        label: Now.liked ? "Убрать лайк" : "Нравится";
+        clicked => { Now.like(); }
+    }
+    IconButton {
+        x: parent.width - 48px;
+        y: 4px;
+        icon: Now.playing ? Now.icons.pause : Now.icons.play;
+        icon-size: 28px;
+        label: Now.playing ? "Пауза" : "Продолжить";
+        clicked => { Now.play-pause(); }
+    }
+}
+
+export component Player inherits Rectangle {
+    in-out property <bool> open;
+    in-out property <bool> lyrics-full;
+    in-out property <bool> queue-open;
+    in property <length> drag;
+    in property <bool> dragging;
+    in property <length> bottom-inset;
+    out property <bool> at-top: flick.content-y >= 0 && !root.lyrics-full && !root.queue-open;
+    callback open-menu();
+    callback open-timer();
+    callback open-quality();
+
+    public function show-playlists() {
+        flick.content-y = min(0, -(root.playlists-y - 100px));
+    }
+
+    property <length> side: root.width < 380px ? 20px : 28px;
+    property <bool> split: root.width >= 640px && root.width > root.height;
+    property <length> body-width: min(root.width, root.split ? 1040px : 600px);
+    property <length> w: root.body-width - 2 * root.side;
+    property <length> art-y: root.header-y + 57px;
+    property <length> art-size: root.split ? min(420px, root.body-width * 0.42, max(144px, root.height - root.art-y - 24px)) : min(root.w, max(144px, root.height - root.art-y - root.bottom-inset - 235px));
+    property <length> controls-y: root.split ? max(root.art-y, root.art-y + (root.art-size - 300px) / 2) : root.art-y + root.art-size;
+    property <length> base: root.split ? max(root.controls-y, root.art-y + root.art-size - 298px) : root.controls-y;
+    property <length> header-y: T.top;
+    property <length> queue-y: root.header-y + 48px;
+    property <length> lyrics-width: min(root.width - 48px, 720px);
+    property <length> lyrics-y: root.header-y + 52px;
+    property <length> card-y: root.base + 423px;
+    property <length> card-h: root.split ? 340px : 422px;
+    property <length> card-w: root.split ? 320px : root.w;
+    property <length> similar-y: root.card-y + (Now.artist-cards.length > 0 ? root.card-h + 32px : 0);
+    property <length> playlists-y: root.similar-y + (Now.similar.length > 0 ? 64.4px + Now.similar.length * 76.6px + 21px : 0);
+    property <length> buttons-y: root.playlists-y + (Now.playlists.length > 0 ? 74.3px + Now.playlists.length * 96px + 3px : 0);
+    property <bool> mini: flick.content-y < -(root.base + 210px);
+    property <bool> scrubbing;
+    changed open => { if !root.open { root.scrubbing = false; } }
+
+    y: root.open ? root.drag : root.height;
+    animate y {
+        duration: root.dragging ? 0ms : T.motion-panel;
+        easing: cubic-bezier(0.2, 0, 0, 1);
+    }
+    visible: self.y < root.height - 1px;
+    background: @linear-gradient(180deg, Now.bg.mix(T.bg, 0.12) 0%, T.bg 60%);
+    TouchArea { }
+
+    flick := DragFlickable {
+        width: root.width;
+        height: root.height;
+        content-width: self.width;
+        interactive: !root.scrubbing || !seek.horizontal-drag;
+        content-height: root.buttons-y + 48px + max(72px, root.bottom-inset + 32px);
+
+        body := Rectangle {
+            x: (flick.width - self.width) / 2;
+            y: 0px;
+            width: root.body-width;
+            height: flick.content-height;
+
+            if !Now.lyrics-mode || !Now.has-lyrics: flip := SwipeGestureHandler {
+                property <length> shift: self.swiping ? self.current-position.x - self.pressed-position.x : 0px;
+                x: root.split ? root.side : (body.width - self.width) / 2;
+                y: root.art-y;
+                width: root.art-size;
+                height: root.art-size;
+                handle-swipe-left: true;
+                handle-swipe-right: true;
+                swiped => {
+                    let dx = self.current-position.x - self.pressed-position.x;
+                    let dy = self.current-position.y - self.pressed-position.y;
+                    if dx < -80px && -dx > abs(dy) {
+                        Now.next();
+                    } else if dx > 80px && dx > abs(dy) {
+                        Now.prev();
+                    }
+                }
+                Cover {
+                    x: flip.shift;
+                    animate x {
+                        duration: flip.swiping ? 0ms : T.motion-medium;
+                        easing: cubic-bezier(0.2, 0, 0, 1);
+                    }
+                    opacity: 1 - min(0.6, abs(flip.shift) / root.art-size);
+                    source: Now.cover-big.width > 0 ? Now.cover-big : Now.cover;
+                    radius: 26px;
+                }
+            }
+            if Now.lyrics-mode && Now.has-lyrics: Rectangle {
+                x: root.split ? root.side : (body.width - self.width) / 2;
+                y: root.art-y;
+                width: root.art-size;
+                height: root.art-size;
+                border-radius: 26px;
+                background: T.card;
+                clip: true;
+                LyricsLines {
+                    x: 24px;
+                    width: parent.width - 48px;
+                    anchor: 40px;
+                    show-past: false;
+                    font-size: 32px;
+                    gap: 24px;
+                }
+                TapArea {
+                    tapped => { root.lyrics-full = true; }
+                }
+                IconButton {
+                    x: parent.width - 52px;
+                    y: 4px;
+                    icon: Now.icons.fullscreen;
+                    tint: T.muted;
+                    label: "Развернуть текст песни";
+                    clicked => { root.lyrics-full = true; }
+                }
+            }
+
+            controls := Rectangle {
+                x: root.split ? root.art-size + root.side + 12px : 0px;
+                y: root.controls-y;
+                width: body.width - self.x;
+                height: 300px;
+                Cover {
+                    x: root.side;
+                    y: 24.2px;
+                    width: 44px;
+                    height: 44px;
+                    radius: 22px;
+                    source: Now.avatar;
+                }
+                TapArea {
+                    x: root.side;
+                    y: 24.2px;
+                    width: 44px;
+                    height: 44px;
+                    tapped => {
+                        root.open = false;
+                        Now.open-artist(-1);
+                    }
+                }
+                TapArea {
+                    x: root.side + 56px;
+                    y: 25px;
+                    width: controls.width - self.x - root.side - 48px;
+                    height: 26px;
+                    tapped => {
+                        root.open = false;
+                        Now.open-album();
+                    }
+                }
+                TapArea {
+                    x: root.side + 56px;
+                    y: 51px;
+                    width: controls.width - self.x - root.side - 48px;
+                    height: 24px;
+                    tapped => {
+                        root.open = false;
+                        Now.open-artist(-1);
+                    }
+                }
+                HorizontalLayout {
+                    x: root.side + 56px;
+                    y: 25px;
+                    width: controls.width - self.x - root.side - 48px;
+                    height: 30px;
+                    alignment: stretch;
+                    spacing: 6px;
+                    Text {
+                        text: Now.version == "" ? Now.title : Now.title + " (" + Now.version + ")";
+                        color: T.fg;
+                        font-size: 21px;
+                        font-weight: 700;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    if Now.explicit: Image {
+                        y: 7px;
+                        width: 16px;
+                        height: 16px;
+                        source: Now.icons.explicit;
+                        colorize: T.muted;
+                    }
+                }
+                Text {
+                    x: root.side + 56px;
+                    y: 51px;
+                    width: controls.width - self.x - root.side - 48px;
+                    text: Now.artists;
+                    color: T.muted;
+                    font-size: 15px;
+                    overflow: elide;
+                }
+                IconButton {
+                    x: controls.width - root.side - self.width;
+                    y: 26.3px;
+                    icon: Now.icons.more;
+                    tint: T.muted;
+                    label: "Действия с треком";
+                    clicked => { root.open-menu(); }
+                }
+
+                seek := TouchArea {
+                    property <float> fraction: clamp((self.mouse-x - 6px) / max(1px, self.width - 12px), 0, 1);
+                    property <string> scrub-track;
+                    property <bool> horizontal-drag;
+                    property <bool> preview: root.scrubbing && self.scrub-track == Now.track-id && self.enabled;
+                    property <float> shown: self.preview ? self.fraction : clamp(Now.progress, 0, 1);
+                    enabled: Now.track-id != "" && Now.duration > 0 && !Now.loading;
+                    changed enabled => { if !self.enabled { root.scrubbing = false; } }
+                    x: root.side;
+                    y: 80px;
+                    width: controls.width - 2 * root.side;
+                    height: 48px;
+                    accessible-role: slider;
+                    accessible-label: "Перемотка";
+                    accessible-value: self.preview ? Now.format-time(self.shown * Now.duration) : Now.position-text;
+                    Rectangle {
+                        x: 6px;
+                        y: 22px;
+                        width: parent.width - 12px;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: T.line;
+                    }
+                    Rectangle {
+                        x: 6px;
+                        y: 22px;
+                        width: (parent.width - 12px) * seek.shown;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: T.primary;
+                    }
+                    Rectangle {
+                        x: 6px + (parent.width - 12px) * seek.shown - self.width / 2;
+                        y: 24px - self.height / 2;
+                        width: seek.preview ? 6px : 4px;
+                        height: seek.preview ? 20px : 16px;
+                        border-radius: 2px;
+                        background: T.primary;
+                    }
+                    pointer-event(e) => {
+                        if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                            self.scrub-track = Now.track-id;
+                            self.horizontal-drag = false;
+                            root.scrubbing = true;
+                        } else if e.kind == PointerEventKind.move && self.preview && self.pressed {
+                            let dx = abs(self.mouse-x - self.pressed-x);
+                            let dy = abs(self.mouse-y - self.pressed-y);
+                            if dx >= 8px && dx > dy {
+                                self.horizontal-drag = true;
+                            }
+                        } else if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
+                            if self.preview && (self.horizontal-drag || abs(self.mouse-y - self.pressed-y) < 8px) {
+                                Now.seek(self.scrub-track, self.fraction);
+                            }
+                            root.scrubbing = false;
+                        } else if e.kind == PointerEventKind.cancel {
+                            root.scrubbing = false;
+                        }
+                    }
+                }
+                Text {
+                    x: root.side;
+                    y: 120px;
+                    text: seek.preview ? Now.format-time(seek.shown * Now.duration) : Now.position-text;
+                    color: T.muted;
+                    font-size: 14px;
+                }
+                Text {
+                    x: controls.width - root.side - self.width;
+                    y: 120px;
+                    text: Now.duration-text;
+                    color: T.muted;
+                    font-size: 14px;
+                }
+
+                HorizontalLayout {
+                    x: (controls.width - self.width) / 2;
+                    y: 142px;
+                    width: min(440px, controls.width - 24px);
+                    height: 64px;
+                    alignment: space-between;
+                    IconButton {
+                        y: 8px;
+                        icon: Now.disliked ? @image-url("../../icons/material/disliked.svg") : Now.icons.dislike;
+                        tint: Now.disliked ? T.primary : T.muted;
+                        label: Now.disliked ? "Убрать дизлайк" : "Не нравится";
+                        clicked => { Now.dislike(); }
+                    }
+                    IconButton {
+                        y: 8px;
+                        icon: @image-url("../../icons/material/previous.svg");
+                        label: "Предыдущий трек";
+                        clicked => { Now.prev(); }
+                    }
+                    Rectangle {
+                        width: 64px;
+                        height: 64px;
+                        border-radius: Now.playing ? 22px : 32px;
+                        animate border-radius, background {
+                            duration: T.motion-short;
+                            easing: cubic-bezier(0.2, 0, 0, 1);
+                        }
+                        background: play-ta.pressed ? T.primary-pressed : T.primary;
+                        accessible-role: button;
+                        accessible-label: Now.playing ? "Пауза" : "Продолжить";
+                        accessible-action-default => { Now.play-pause(); }
+                        Image {
+                            source: Now.playing ? Now.icons.pause : Now.icons.play;
+                            width: 32px;
+                            height: 32px;
+                            colorize: T.on-primary;
+                        }
+                        play-ta := TapArea {
+                            tapped => { Now.play-pause(); }
+                        }
+                    }
+                    IconButton {
+                        y: 8px;
+                        icon: @image-url("../../icons/material/next.svg");
+                        label: "Следующий трек";
+                        clicked => { Now.next(); }
+                    }
+                    IconButton {
+                        y: 8px;
+                        icon: Now.liked ? Now.icons.liked : Now.icons.like;
+                        tint: Now.liked ? T.primary : T.muted;
+                        label: Now.liked ? "Убрать лайк" : "Нравится";
+                        clicked => { Now.like(); }
+                    }
+                }
+
+                PillButton {
+                    x: root.side;
+                    y: 246.3px;
+                    icon: Now.repeat == 2 ? Now.icons.repeat-one : Now.icons.repeat;
+                    label: "Повтор";
+                    active: Now.repeat != 0;
+                    clicked => { Now.toggle-repeat(); }
+                }
+                PillButton {
+                    x: (controls.width - 72px) / 2;
+                    y: 246.3px;
+                    icon: Now.icons.lyrics;
+                    label: "Текст песни";
+                    dim: !Now.has-lyrics;
+                    active: Now.has-lyrics && Now.lyrics-mode;
+                    clicked => {
+                        if Now.has-lyrics {
+                            Now.lyrics-mode = !Now.lyrics-mode;
+                        }
+                    }
+                }
+                PillButton {
+                    x: controls.width - root.side - 72px;
+                    y: 246.3px;
+                    icon: Now.shuffle ? Now.icons.shuffle-on : Now.icons.shuffle;
+                    label: "Перемешать";
+                    active: Now.shuffle;
+                    clicked => { Now.toggle-shuffle(); }
+                }
+            }
+
+            Rectangle {
+                x: root.side;
+                y: root.base + 326.3px;
+                width: root.w;
+                height: 64.8px;
+                border-radius: 16px;
+                clip: true;
+                background: @linear-gradient(135deg, T.selected 0%, T.card 92%);
+                Rectangle {
+                    x: parent.width * 0.55;
+                    y: 22px;
+                    width: parent.width * 0.6;
+                    height: 60px;
+                    border-radius: 30px;
+                    background: @radial-gradient(circle, T.primary.with-alpha(0.17) 0%, transparent 70%);
+                }
+                Text {
+                    y: 10px;
+                    width: parent.width;
+                    text: "Моя волна по треку";
+                    color: T.muted;
+                    font-size: 15px;
+                    font-weight: 500;
+                    horizontal-alignment: center;
+                }
+                HorizontalLayout {
+                    x: 16px;
+                    y: 27px;
+                    width: parent.width - 32px;
+                    height: 30px;
+                    alignment: center;
+                    spacing: 4px;
+                    Image {
+                        y: 4px;
+                        width: 22px;
+                        height: 22px;
+                        source: Now.icons.play-small;
+                        colorize: T.fg;
+                    }
+                    Text {
+                        text: Now.title;
+                        color: T.fg;
+                        font-family: T.display-font;
+                        font-weight: 700;
+                        font-size: 24px;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                }
+                TapArea {
+                    tapped => { Now.track-wave(); }
+                }
+            }
+
+            DragFlickable {
+                y: root.card-y;
+                width: body.width;
+                height: Now.artist-cards.length > 0 ? root.card-h : 0;
+                content-width: max(self.width, Now.artist-cards.length * (root.card-w + 8px) + 2 * root.side - 8px);
+                content-height: self.height;
+                for card[i] in Now.artist-cards: Rectangle {
+                    x: root.side + i * (root.card-w + 8px);
+                    width: root.card-w;
+                    height: root.card-h;
+                    border-radius: 16px;
+                    clip: true;
+                    background: card.color;
+                    Image {
+                        y: 0;
+                        width: parent.width;
+                        height: parent.width;
+                        source: card.photo;
+                        image-fit: cover;
+                    }
+                    TapArea {
+                        tapped => {
+                            root.open = false;
+                            Now.open-artist(i);
+                        }
+                    }
+                    Rectangle {
+                        y: parent.width * 0.4;
+                        height: parent.width * 0.6 + 1px;
+                        background: @linear-gradient(180deg, card.color.transparentize(1) 0%, card.color 100%);
+                    }
+                    Text {
+                        x: 16px;
+                        y: root.card-h - 77px;
+                        width: parent.width - 96px;
+                        text: card.name;
+                        color: #fff;
+                        font-family: T.display-font;
+                        font-weight: 700;
+                        font-size: 31px;
+                        overflow: elide;
+                    }
+                    if card.listeners != "": HorizontalLayout {
+                        x: 16px;
+                        y: root.card-h - 34px;
+                        height: 20px;
+                        spacing: 6px;
+                        Image {
+                            y: 2px;
+                            width: 16px;
+                            height: 16px;
+                            source: Now.icons.listeners;
+                            colorize: #fff;
+                        }
+                        Text {
+                            text: card.listeners;
+                            color: #fff;
+                            font-size: 15px;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Rectangle {
+                        x: parent.width - 64px;
+                        y: root.card-h - 69px;
+                        width: 48px;
+                        height: 48px;
+                        border-radius: 24px;
+                        background: #ffffff26;
+                        Image {
+                            width: 24px;
+                            height: 24px;
+                            source: card.liked ? Now.icons.liked : Now.icons.like;
+                            colorize: card.liked ? #ffd8ef : #fff;
+                        }
+                        TapArea {
+                            tapped => { Now.like-artist(i); }
+                        }
+                    }
+                }
+            }
+
+            if Now.similar.length > 0: HorizontalLayout {
+                x: root.side;
+                y: root.similar-y;
+                height: 29.3px;
+                spacing: 6px;
+                Text {
+                    text: "Похожие треки";
+                    color: T.fg;
+                    font-family: T.display-font;
+                    font-weight: 700;
+                    font-size: 24px;
+                    vertical-alignment: center;
+                }
+                Image {
+                    y: 4.6px;
+                    width: 20px;
+                    height: 20px;
+                    source: Now.icons.arrow-right;
+                    colorize: T.fg;
+                }
+            }
+            for row[i] in Now.similar: TrackRow {
+                y: root.similar-y + 64.4px - 12.8px + i * 76.6px;
+                width: body.width;
+                item: row;
+                clicked => { Now.play-similar(i); }
+            }
+
+            if Now.playlists.length > 0: TapArea {
+                x: root.side;
+                y: root.playlists-y;
+                width: 280px;
+                height: 29.3px;
+                tapped => {
+                    root.open = false;
+                    Now.open-playlists();
+                }
+            }
+            if Now.playlists.length > 0: HorizontalLayout {
+                x: root.side;
+                y: root.playlists-y;
+                height: 29.3px;
+                spacing: 6px;
+                Text {
+                    text: "Добавить в плейлист";
+                    color: T.fg;
+                    font-family: T.display-font;
+                    font-weight: 700;
+                    font-size: 24px;
+                    vertical-alignment: center;
+                }
+                Image {
+                    y: 4.6px;
+                    width: 20px;
+                    height: 20px;
+                    source: Now.icons.arrow-right;
+                    colorize: T.fg;
+                }
+            }
+            for row[i] in Now.playlists: Rectangle {
+                y: root.playlists-y + 74.3px - 21px + i * 96px;
+                width: body.width;
+                height: 80px;
+                Cover {
+                    x: root.side;
+                    width: 80px;
+                    height: 80px;
+                    source: row.cover;
+                }
+                Text {
+                    x: 120.4px;
+                    y: 21px;
+                    width: 227px;
+                    text: row.title;
+                    color: T.fg;
+                    font-size: 17px;
+                    font-weight: 500;
+                    overflow: elide;
+                }
+                Text {
+                    x: 120.4px;
+                    y: 43.1px;
+                    width: 227px;
+                    text: row.subtitle;
+                    color: T.muted;
+                    font-size: 14px;
+                }
+                IconButton {
+                    x: body.width - 63.6px;
+                    y: 16px;
+                    icon: Now.icons.add;
+                    tint: T.fg;
+                    clicked => { Now.add-to-playlist(i); }
+                }
+            }
+
+            PillButton {
+                x: body.width / 2 - 107px;
+                y: root.buttons-y;
+                icon: Now.icons.timer;
+                label: "Таймер сна";
+                icon-size: 24px;
+                active: Now.timer-on;
+                clicked => { root.open-timer(); }
+            }
+            PillButton {
+                x: body.width / 2 + 35.4px;
+                y: root.buttons-y;
+                icon: Now.icons.sound;
+                label: "Качество звука";
+                icon-size: 24px;
+                clicked => { root.open-quality(); }
+            }
+        }
+    }
+
+    if root.mini && !root.lyrics-full && !root.queue-open: MiniPlayer {
+        x: (root.width - self.width) / 2;
+        y: root.height - root.bottom-inset - self.height - 12px;
+        width: min(root.width - 32px, 680px);
+        clicked => { flick.content-y = 0; }
+    }
+
+    if root.lyrics-full: SurfaceReveal {
+        y: self.enter-offset;
+        height: root.height;
+        background: T.bg;
+        TouchArea { }
+        if Now.lyric >= 0: LyricsLines {
+            x: (root.width - self.width) / 2;
+            y: root.lyrics-y;
+            width: root.lyrics-width;
+            height: max(0px, root.height - self.y - 112px);
+            anchor: root.split ? 36px : 96px;
+            font-size: 36px;
+            gap: 32px;
+        }
+        if Now.lyric < 0: DragFlickable {
+            x: (root.width - self.width) / 2;
+            y: root.lyrics-y;
+            width: root.lyrics-width;
+            height: max(0px, root.height - self.y - 112px);
+            VerticalLayout {
+                alignment: start;
+                spacing: 16px;
+                padding-top: root.split ? 36px : 96px;
+                padding-bottom: 32px;
+                for line in Now.lyrics: Text {
+                    text: line;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                    font-family: T.display-font;
+                    font-weight: 700;
+                    font-size: 28px;
+                    color: T.fg;
+                }
+            }
+        }
+        IconButton {
+            x: root.width - 60px;
+            y: root.lyrics-y;
+            icon: Now.icons.chevron-down;
+            label: "Свернуть текст песни";
+            background: T.card;
+            clicked => { root.lyrics-full = false; }
+        }
+        MiniPlayer {
+            x: (root.width - self.width) / 2;
+            y: root.height - root.bottom-inset - self.height - 12px;
+            width: min(root.width - 32px, 680px);
+            clicked => { root.lyrics-full = false; }
+        }
+    }
+
+    if root.queue-open: SurfaceReveal {
+        y: root.queue-y + self.enter-offset;
+        height: root.height - root.queue-y;
+        background: T.bg;
+        TouchArea { }
+        queue := DragFlickable {
+            x: (root.width - self.width) / 2;
+            width: min(root.width, 680px);
+            content-width: self.width;
+            content-height: (Now.queue.length + 1) * 84.5px + 60px;
+            Rectangle {
+                y: 0px;
+                height: 76px;
+                background: T.selected;
+                Cover {
+                    x: 16px;
+                    y: 12px;
+                    width: 52px;
+                    height: 52px;
+                    source: Now.cover;
+                }
+                Text {
+                    x: 80.4px;
+                    y: 18.9px;
+                    width: queue.width - 80.4px - 56px;
+                    text: Now.title;
+                    color: T.on-selected;
+                    font-size: 17px;
+                    font-weight: 500;
+                    overflow: elide;
+                }
+                Text {
+                    x: 80.4px;
+                    y: 41px;
+                    width: queue.width - 80.4px - 56px;
+                    text: Now.artists;
+                    color: T.on-selected;
+                    font-size: 14px;
+                    overflow: elide;
+                }
+            }
+            for row[i] in Now.queue: Rectangle {
+                y: (i + 1) * 84.5px;
+                height: 76px;
+                Cover {
+                    x: 16px;
+                    y: 12px;
+                    width: 52px;
+                    height: 52px;
+                    source: row.cover;
+                }
+                Text {
+                    x: 80.4px;
+                    y: 18.9px;
+                    width: queue.width - 80.4px - 56px;
+                    text: row.title;
+                    color: T.fg;
+                    font-size: 17px;
+                    font-weight: 500;
+                    overflow: elide;
+                }
+                Text {
+                    x: 80.4px;
+                    y: 41px;
+                    width: queue.width - 80.4px - 56px;
+                    text: row.subtitle;
+                    color: T.muted;
+                    font-size: 14px;
+                    overflow: elide;
+                }
+                TapArea {
+                    tapped => {
+                        Now.jump(i);
+                        root.queue-open = false;
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        y: 0px;
+        height: root.header-y + 48px;
+        background: T.bg.with-alpha(0.96);
+    }
+    IconButton {
+        x: 0;
+        y: root.header-y;
+        icon: Now.icons.chevron-down;
+        label: "Свернуть плеер";
+        clicked => {
+            if root.queue-open {
+                root.queue-open = false;
+            } else if root.lyrics-full {
+                root.lyrics-full = false;
+            } else {
+                root.open = false;
+            }
+        }
+    }
+    Text {
+        y: root.header-y + 15px;
+        x: 56px;
+        width: root.width - 112px;
+        text: Now.source;
+        color: T.muted;
+        font-size: 14px;
+        font-weight: 500;
+        overflow: elide;
+        horizontal-alignment: center;
+    }
+    TapArea {
+        x: 56px;
+        y: root.header-y;
+        width: root.width - 112px;
+        height: 48px;
+        tapped => {
+            root.open = false;
+            Now.open-source();
+        }
+    }
+    IconButton {
+        x: root.width - 47.8px;
+        y: root.header-y;
+        icon: Now.icons.queue;
+        tint: root.queue-open ? T.primary : T.muted;
+        label: "Очередь";
+        clicked => { root.queue-open = !root.queue-open; }
+    }
+}

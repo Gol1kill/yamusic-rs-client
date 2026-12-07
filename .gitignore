@@ -1,0 +1,12 @@
+target/
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.pfx
+*.p12
+/config.json
+/config.json.bad
+/config.json.tmp
+/log.txt

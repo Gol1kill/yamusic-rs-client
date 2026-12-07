@@ -1,0 +1,637 @@
+
+import { Theme } from "theme.slint";
+import { Icons, MaterialIcons, Icon, BarButton, Cover, ScrollBar, ArtistLinks, PillButton, ButtonArea, TextTooltip, SoftPanel } from "widgets.slint";
+import { T, App, WheelEntry, WaveOption } from "state.slint";
+
+component WaveStation inherits Rectangle {
+    in property <WheelEntry> entry;
+    callback clicked;
+    height: 62px;
+    border-radius: 16px;
+    background: entry.control-accent ? Theme.secondary-container : transparent;
+    border-width: area.focused ? 2px : 0px;
+    border-color: Theme.primary;
+
+    Rectangle {
+        border-radius: 16px;
+        background: area.pressed ? Theme.pressed-layer : area.has-hover ? Theme.hover-layer : transparent;
+    }
+    Cover {
+        x: 8px;
+        width: 46px;
+        height: 46px;
+        round: entry.round;
+        radius: 12px;
+        source: entry.cover;
+        if entry.cover.width == 0: Icon {
+            source: MaterialIcons.wave;
+            size: 20px;
+            colorize: Theme.on-surface-variant;
+        }
+    }
+    VerticalLayout {
+        x: 66px;
+        width: parent.width - self.x - 34px;
+        spacing: 2px;
+        alignment: center;
+        Text {
+            text: entry.name;
+            wrap: entry.description == "" ? TextWrap.word-wrap : TextWrap.no-wrap;
+            max-lines: entry.description == "" ? 2 : 1;
+            overflow: elide;
+            font-size: Theme.font-size-label-m;
+            font-weight: 600;
+            color: entry.control-accent ? Theme.on-secondary-container : Theme.on-surface;
+        }
+        if entry.description != "": Text {
+            text: entry.description;
+            overflow: elide;
+            font-size: Theme.font-size-label-xs;
+            color: Theme.on-surface-variant;
+        }
+    }
+    if area.has-hover || area.focused: Icon {
+        x: parent.width - 30px;
+        source: MaterialIcons.play;
+        size: 22px;
+        colorize: Theme.primary;
+    }
+    area := ButtonArea {
+        label: root.entry.name;
+        clicked => { root.clicked(); }
+    }
+}
+
+component VibeMenuItem inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> active;
+    callback clicked;
+    property <brush> ink: root.active ? Theme.primary : Theme.on-surface;
+    height: 36px;
+    border-radius: Theme.radius-size-m;
+    background: ta.has-hover ? Theme.hover-layer : transparent;
+    animate background { duration: App.motion ? 150ms : 0ms; }
+    HorizontalLayout {
+        padding-left: Theme.spacer-size-m;
+        padding-right: Theme.spacer-size-m;
+        spacing: Theme.spacer-size-m;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; size: Theme.icon-size-xxs; colorize: root.ink; }
+        }
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+            color: root.ink;
+            animate color { duration: App.motion ? 150ms : 0ms; }
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component VibeMenu inherits SoftPanel {
+    width: col.preferred-width;
+    height: col.preferred-height;
+    border-radius: Theme.radius-size-xl;
+    panel-color: Theme.surface-container-highest;
+    TouchArea { }
+    col := VerticalLayout {
+        padding-top: Theme.spacer-size-s;
+        padding-bottom: Theme.spacer-size-s;
+        padding-left: Theme.spacer-size-xs;
+        padding-right: Theme.spacer-size-xs;
+        VibeMenuItem {
+            text: App.wave-pinned ? T.t("Открепить") : T.t("Закрепить");
+            icon: App.wave-pinned ? Icons.m-unpin : Icons.m-pin;
+            clicked => { App.wave-menu-action("pin"); }
+        }
+        VibeMenuItem {
+            text: T.t("Нравится");
+            icon: App.wave-liked ? Icons.m-liked : Icons.m-like;
+            active: App.wave-liked;
+            clicked => { App.wave-menu-action("like"); }
+        }
+        if App.wave-share: VibeMenuItem {
+            text: T.t("Поделиться");
+            icon: Icons.m-share;
+            clicked => { App.wave-menu-action("share"); }
+        }
+    }
+}
+
+component ContextPill inherits Rectangle {
+    in property <string> text;
+    in property <bool> menu;
+    in property <bool> menu-open;
+    in property <bool> interactive: true;
+    callback reset;
+    callback toggle;
+    height: 48px;
+    property <length> btn: 48px;
+    property <length> arrow: root.menu ? 24px : 0px;
+    property <length> pill-w: min(label.preferred-width + 36px + arrow, root.width - btn - 4px, 420px);
+    if root.menu && root.menu-open: VibeMenu {
+        x: pill.x + (pill.width - self.width) / 2;
+        y: root.height + 4px;
+    }
+    pill := Rectangle {
+        x: (root.width - pill-w - 4px - btn) / 2;
+        width: pill-w;
+        border-radius: 24px;
+        background: pill-ta.has-hover ? Theme.state-hover : Theme.surface-container-highest;
+        animate background { duration: App.motion ? Theme.duration-transition : 0ms; }
+        label := Text {
+            x: 18px;
+            width: parent.width - 36px - root.arrow;
+            text: root.text;
+            overflow: elide;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            font-size: Theme.font-size-label-l;
+            font-weight: 600;
+            color: Theme.primary;
+        }
+        if root.menu: Icon {
+            x: parent.width - 18px - 20px;
+            source: MaterialIcons.down;
+            size: 20px;
+            colorize: Theme.primary;
+            transform-rotation: root.menu-open ? 180deg : 0deg;
+        }
+        TextTooltip {
+            text: label.preferred-width > label.width && !root.menu-open ? root.text : "";
+            hovered: pill-ta.has-hover;
+            below: true;
+        }
+        pill-ta := ButtonArea {
+            enabled: root.interactive;
+            label: root.text;
+            clicked => {
+                if root.menu {
+                    root.toggle();
+                } else {
+                    root.reset();
+                }
+            }
+        }
+    }
+    Rectangle {
+        x: pill.x + pill.width + 4px;
+        width: btn;
+        border-radius: btn / 2;
+        background: x-ta.has-hover ? Theme.state-hover : Theme.surface-container-highest;
+        animate background { duration: App.motion ? Theme.duration-transition : 0ms; }
+        Icon { source: MaterialIcons.close; size: 24px; colorize: Theme.on-surface-variant; }
+        x-ta := ButtonArea {
+            enabled: root.interactive;
+            label: T.t("Сбросить волну");
+            clicked => { root.reset(); }
+        }
+    }
+}
+
+component TuneChip inherits Rectangle {
+    in property <WaveOption> option;
+    callback clicked;
+    border-radius: Theme.radius-size-l;
+    border-width: ta.focused ? 2px : 0px;
+    border-color: Theme.primary;
+    background: root.option.selected ? Theme.on-primary.mix(Theme.primary, ta.pressed ? 0.12 : ta.has-hover ? 0.08 : 0)
+        : Theme.on-surface.with-alpha(ta.pressed ? 0.14 : ta.has-hover ? 0.10 : 0.045);
+    Icon {
+        x: 12px;
+        size: 20px;
+        source: root.option.image;
+        colorize: root.option.selected ? Theme.on-primary : Theme.on-surface-variant;
+    }
+    label := Text {
+        x: 40px;
+        width: root.width - self.x - (root.option.selected ? 32px : 12px);
+        text: root.option.name;
+        vertical-alignment: center;
+        overflow: elide;
+        font-size: Theme.font-size-label-m;
+        font-weight: root.option.selected ? 650 : 500;
+        color: root.option.selected ? Theme.on-primary : Theme.on-surface;
+    }
+    if root.option.selected: Icon {
+        x: parent.width - 26px;
+        size: 16px;
+        source: MaterialIcons.check;
+        colorize: Theme.on-primary;
+    }
+    TextTooltip {
+        text: label.preferred-width > label.width ? label.text : "";
+        hovered: ta.has-hover;
+    }
+    ta := ButtonArea {
+        label: root.option.name;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component WaveTune inherits Rectangle {
+    in property <length> limit: 100000px;
+    in property <bool> active;
+    property <length> pad: 16px;
+    property <length> header-height: 76px;
+    property <length> option-height: 40px;
+    property <length> option-gap: 6px;
+    width: 448px;
+    height: min(self.header-height + body.preferred-height + 8px, self.limit);
+    clip: true;
+    border-radius: 28px;
+    background: Theme.surface-container-high;
+    border-width: 1px;
+    border-color: Theme.outline-variant.with-alpha(0.62);
+    changed active => {
+        if !root.active {
+            flick.scroll-to({ x: 0px, y: 0px }, ScrollBehavior.instant);
+        }
+    }
+    public function accepts-wheel(x: length, y: length) -> bool {
+        return root.active && flick.content-height > flick.height
+            && x >= flick.absolute-position.x && x < flick.absolute-position.x + flick.width
+            && y >= flick.absolute-position.y && y < flick.absolute-position.y + flick.height;
+    }
+    public function wheel-step(delta: length) {
+        if root.active {
+            flick.scroll-to({ x: 0px, y: -flick.content-y - delta }, ScrollBehavior.instant);
+        }
+    }
+    TouchArea { }
+    Rectangle {
+        y: 0;
+        height: root.header-height;
+        Rectangle {
+            x: 20px;
+            width: 40px;
+            height: 40px;
+            border-radius: 14px;
+            background: Theme.secondary-container;
+            Icon { size: 22px; source: MaterialIcons.tune; colorize: Theme.on-secondary-container; }
+        }
+        Text {
+            x: 72px;
+            width: max(0px, close.x - self.x - 8px);
+            text: T.t("Настроить Мою волну");
+            overflow: elide;
+            font-size: Theme.font-size-headline-xs;
+            font-weight: 700;
+            color: Theme.on-surface;
+        }
+        close := BarButton {
+            x: parent.width - 52px;
+            width: 36px;
+            height: 36px;
+            icon-size: 20px;
+            icon: MaterialIcons.close;
+            tip: T.t("Закрыть");
+            clicked => { App.close-wave-settings(); }
+        }
+        Rectangle {
+            x: root.pad;
+            y: parent.height - 1px;
+            width: parent.width - 2 * self.x;
+            height: 1px;
+            background: Theme.outline-variant.with-alpha(0.65);
+        }
+    }
+    flick := Flickable {
+        y: root.header-height;
+        height: max(0px, root.height - self.y - 8px);
+        content-width: self.width;
+        content-height: body.preferred-height;
+        body := VerticalLayout {
+            x: root.pad;
+            width: root.width - 2 * root.pad;
+            height: self.preferred-height;
+            padding-top: 12px;
+            padding-bottom: 8px;
+            spacing: 12px;
+            for group[g] in App.wave-settings: Rectangle {
+                property <length> inset: 12px;
+                cache-rendering-hint: App.motion;
+                property <length> column: (self.width - 2 * self.inset - root.option-gap) / 2;
+                property <int> row-count: ceil(group.options.length / 2);
+                height: 48px + self.row-count * (root.option-height + root.option-gap) - root.option-gap;
+                border-radius: Theme.radius-size-xl;
+                background: Theme.on-surface.with-alpha(0.035);
+                Text {
+                    x: parent.inset;
+                    y: 8px;
+                    width: parent.width - 2 * self.x;
+                    height: 24px;
+                    text: group.name;
+                    vertical-alignment: center;
+                    font-size: Theme.font-size-label-m;
+                    font-weight: 650;
+                    color: Theme.on-surface-variant;
+                }
+                for option[o] in group.options: TuneChip {
+                    x: parent.inset + mod(o, 2) * (parent.column + root.option-gap);
+                    y: 36px + floor(o / 2) * (root.option-height + root.option-gap);
+                    width: parent.column;
+                    height: root.option-height;
+                    option: option;
+                    clicked => { App.tune-wave(g, o); }
+                }
+            }
+        }
+    }
+    if flick.content-height > flick.height: ScrollBar {
+        remember: false;
+        persistent: true;
+        y: flick.y;
+        height: flick.height;
+        content-y <=> flick.content-y;
+        content-height: flick.content-height;
+    }
+}
+
+export component WavePage inherits Rectangle {
+    property <bool> has-stations: App.wheel.length > 0;
+    property <length> station-width: clamp(self.width * 0.32, 224px, 330px);
+    property <length> hero-width: self.width - (has-stations ? station-width + 12px : 0px);
+    property <length> hero-pad: hero-width >= 600px ? 32px : 24px;
+    property <bool> has-source-menu: App.has-track && App.wave-context;
+    property <bool> resetting-source;
+    property <bool> source-visible: has-source-menu && !resetting-source;
+    property <float> source-reveal: source-visible ? 1 : 0;
+    animate source-reveal { duration: App.motion ? 200ms : 0ms; easing: ease-in-out; }
+    property <{ label: string, menu: bool }> live-source: {
+        label: source-visible ? App.source-title : "",
+        menu: App.wave-menu
+    };
+    property <{ label: string, menu: bool }> departing-source;
+    init => { root.departing-source = root.live-source; }
+    changed live-source => {
+        if root.live-source.label != "" {
+            root.departing-source = root.live-source;
+        }
+    }
+    changed has-source-menu => {
+        if !root.has-source-menu { root.resetting-source = false; }
+    }
+    property <bool> show-settings: resetting-source || !App.wave-context || App.wave-tunable;
+    property <bool> has-actions: !App.has-track || self.show-settings;
+    property <length> source-top: 12px;
+    property <length> source-height: 48px;
+    property <length> title-top: self.height - (App.has-track ? 150px : 148px);
+
+    hero := Rectangle {
+        x: 0;
+        y: 0;
+        width: root.hero-width;
+        height: parent.height;
+        border-radius: 28px;
+        clip: true;
+        property <color> media-tint: App.has-track && !Theme.personalized
+            ? App.vibe-stops[11].mix(Theme.primary-container, 0.24) : Theme.primary-container;
+        background: @linear-gradient(125deg, Theme.surface-container-low 0%, Theme.surface-container 40%, media-tint 100%);
+
+        illustration := Rectangle {
+            property <length> top: 56px + root.source-reveal * (root.source-top + root.source-height + 16px - 56px);
+            property <length> available-height: max(0px, root.title-top - 12px - self.top);
+            property <length> diameter: min(max(0px, parent.width - 32px), self.available-height, 460px - 24px * root.source-reveal);
+            width: self.diameter;
+            height: self.diameter;
+            x: (parent.width - self.width) / 2;
+            y: self.top + (self.available-height - self.height) / 2;
+            border-radius: self.width / 2;
+            clip: true;
+
+            property <float> canvas-scale: 1.65;
+            property <length> canvas: self.diameter * self.canvas-scale;
+            property <float> inset: (1 - 1 / self.canvas-scale) / 2;
+            init => {
+                App.vibe-crop(inset, inset, 1 - inset, 1 - inset);
+                App.vibe-mount();
+                App.cutout-fade(0.8);
+            }
+
+            property <color> platter-tint: Theme.personalized || !App.has-track
+                ? Theme.primary : App.vibe-edge.mix(Theme.primary, 0.28);
+            property <color> platter-surface: Theme.surface-container-high;
+            background: @radial-gradient(circle,
+                platter-tint.mix(platter-surface, 0.30) 0%,
+                platter-tint.mix(platter-surface, 0.14) 43%,
+                platter-surface 78%, Theme.surface-container-low 100%);
+
+            if App.vibe-anim: Image {
+                x: (parent.width - parent.canvas) / 2 + parent.canvas * App.vibe-x;
+                y: (parent.height - parent.canvas) / 2 + parent.canvas * App.vibe-y;
+                width: parent.canvas * App.vibe-w;
+                height: parent.canvas * App.vibe-h;
+                source: App.vibe-frame;
+                image-fit: fill;
+            }
+            if !App.vibe-anim && App.blob.width > 0: Image {
+                width: parent.width;
+                height: parent.height;
+                source: App.blob;
+                image-fit: contain;
+                colorize: illustration.platter-tint;
+                opacity: Theme.dark ? 0.15 : 0.10;
+            }
+            Rectangle {
+                cache-rendering-hint: App.vibe-anim;
+                background: @radial-gradient(circle,
+                    illustration.platter-surface.with-alpha(0) 48%,
+                    illustration.platter-surface.with-alpha(0.52) 78%,
+                    Theme.surface-container-low.with-alpha(0.92) 100%);
+                for ring in 10: Rectangle {
+                    width: parent.width * (1 - 0.052 * ring);
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    border-width: 1px;
+                    border-color: Theme.on-surface.with-alpha(ring == 0 ? 0.16 : (mod(ring, 3) == 0 ? 0.12 : 0.07));
+                }
+            }
+            property <bool> show-artist: App.has-track && App.cutout.width > 0;
+            property <image> artwork: App.wave-cover;
+            property <bool> show-cover: App.has-track && artwork.width > 0 && !show-artist;
+            if show-artist: Image {
+                width: parent.width * 0.86;
+                height: parent.height * 0.82;
+                y: parent.height - self.height;
+                source: App.cutout;
+                image-fit: contain;
+                ButtonArea {
+                    label: App.artists;
+                    clicked => { App.open-current-artist(0); }
+                }
+            }
+            if show-cover: Cover {
+                width: parent.width * (0.58 - 0.03 * root.source-reveal);
+                height: self.width;
+                radius: 24px;
+                source: illustration.artwork;
+                ButtonArea {
+                    label: App.title;
+                    clicked => { App.open-current-album(); }
+                }
+            }
+            if !show-artist && !show-cover: Rectangle {
+                width: parent.width * 0.42;
+                height: self.width;
+                border-radius: self.width * 0.32;
+                background: Theme.primary;
+                Icon {
+                    source: MaterialIcons.sound-settings;
+                    size: parent.width * 0.62;
+                    colorize: Theme.on-primary;
+                }
+            }
+        }
+
+        if root.source-reveal < 0.5 && App.has-track: Text {
+            x: root.hero-pad;
+            y: 20px;
+            width: parent.width - 2 * root.hero-pad;
+            height: 32px;
+            text: root.resetting-source || App.source-title == "" ? T.t("Моя волна") : App.source-title;
+            opacity: 1 - 2 * root.source-reveal;
+            overflow: elide;
+            vertical-alignment: center;
+            font-size: Theme.font-size-label-m;
+            font-weight: 600;
+            color: Theme.on-surface-variant;
+        }
+
+        track-title := Text {
+            x: root.hero-pad;
+            y: root.title-top;
+            width: parent.width - 2 * self.x;
+            height: App.has-track ? 45px : 64px;
+            text: App.has-track ? App.title : T.t("Моя волна");
+            overflow: elide;
+            vertical-alignment: center;
+            font-size: App.has-track ? 32px : root.hero-width >= 560px ? 57px : 44px;
+            font-weight: 650;
+            color: title-area.has-hover || title-area.focused ? Theme.primary : Theme.on-surface;
+            title-area := ButtonArea {
+                enabled: App.has-track;
+                label: track-title.text;
+                width: min(parent.width, parent.preferred-width);
+                x: 0;
+                clicked => { App.open-current-track(); }
+            }
+            TextTooltip {
+                text: parent.preferred-width > parent.width ? parent.text : "";
+                hovered: title-area.has-hover;
+            }
+        }
+        if App.has-track: ArtistLinks {
+            x: root.hero-pad;
+            y: root.title-top + 47px;
+            width: min(self.content-width, parent.width - 2 * self.x);
+            height: 24px;
+            names: App.artist-list;
+            full-text: App.artists;
+            font-size: Theme.font-size-label-l;
+            clicked(i) => { App.open-current-artist(i); }
+        }
+        if root.has-actions: HorizontalLayout {
+            x: root.hero-pad - (App.has-track ? 8px : 0px);
+            y: parent.height - 64px;
+            width: parent.width - root.hero-pad - self.x;
+            height: 44px;
+            alignment: start;
+            spacing: 8px;
+            if !App.has-track: PillButton {
+                text: T.t("Слушать");
+                has-icon: true;
+                icon: MaterialIcons.play;
+                primary: true;
+                enabled: !App.loading;
+                height: 44px;
+                clicked => { App.play-pause(); }
+            }
+            if root.show-settings: PillButton {
+                text: T.t("Настроить");
+                has-icon: true;
+                icon: MaterialIcons.tune;
+                height: 44px;
+                horizontal-padding: App.has-track ? 10px : 20px;
+                clicked => { App.open-wave-settings(); }
+            }
+        }
+    }
+
+    if has-stations: Rectangle {
+        x: parent.width - root.station-width;
+        width: root.station-width;
+        height: parent.height;
+        border-radius: 28px;
+        background: Theme.surface-container-low;
+        clip: true;
+
+        Text {
+            x: 20px;
+            y: 12px;
+            height: 36px;
+            text: T.t("Вайбы");
+            vertical-alignment: center;
+            font-size: Theme.font-size-headline-xs;
+            font-weight: 600;
+            color: Theme.on-surface;
+        }
+        list := Flickable {
+            x: 8px;
+            y: 56px;
+            width: parent.width - 24px;
+            property <length> available: max(0px, parent.height - self.y - 8px);
+            height: available < 66px ? available : floor(available / 66px) * 66px;
+            content-height: max(self.height, App.wheel.length * 66px);
+            content-y <=> App.wheel-scroll-y;
+            changed content-height => {
+                self.content-y = clamp(self.content-y, self.height - self.content-height, 0px);
+            }
+            for entry[i] in App.wheel: WaveStation {
+                x: 0;
+                y: i * 66px;
+                width: list.width;
+                entry: entry;
+                clicked => { App.play-wheel(i); }
+            }
+        }
+        if list.content-height > list.height: ScrollBar {
+            remember: false;
+            persistent: true;
+            y: list.y;
+            height: list.height;
+            content-y <=> list.content-y;
+            content-height: list.content-height;
+        }
+    }
+
+    if App.wave-menu-open && App.wave-menu: TouchArea {
+        clicked => { App.wave-menu-open = false; }
+    }
+    if root.source-reveal > 0: ContextPill {
+        x: root.hero-pad;
+        y: root.source-top - (1 - root.source-reveal) * 8px;
+        height: root.source-height;
+        width: root.hero-width - 2 * root.hero-pad;
+        opacity: root.source-reveal;
+        text: root.source-visible ? App.source-title : root.departing-source.label;
+        menu: root.source-visible ? App.wave-menu : root.departing-source.menu;
+        menu-open: root.source-visible && App.wave-menu-open;
+        interactive: root.source-visible;
+        reset => {
+            root.departing-source = root.live-source;
+            root.resetting-source = true;
+            App.wave-menu-open = false;
+            App.reset-wave();
+        }
+        toggle => { App.wave-menu-open = !App.wave-menu-open; }
+    }
+
+}

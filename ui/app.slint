@@ -1,0 +1,640 @@
+
+import { Theme } from "theme.slint";
+import { Icons, MaterialIcons, Icon, IconButton, CircleButton, PillButton, Cover, Shimmer, Fade, TipLayer, SoftPanel, ButtonArea } from "widgets.slint";
+import { Navbar } from "navbar.slint";
+import { PlayerBar, MiniPlayer } from "playerbar.slint";
+import { ListPage } from "list.slint";
+import { CollectionPage } from "collection.slint";
+import { WavePage, WaveTune } from "wave.slint";
+import { SearchPage } from "search.slint";
+import { ArtistPage } from "artist.slint";
+import { MyArtistsPage } from "artists.slint";
+import { GridPage } from "grid.slint";
+import { AccountMenu, SettingsPage, LoginScreen } from "account.slint";
+import { FullscreenPlayer } from "fullscreen.slint";
+import { TrackMenu, SoundSettings } from "popups.slint";
+import { ShortcutsModal, OverviewModal, AboutModal } from "modals.slint";
+import { TrackAboutModal } from "track_about.slint";
+import { TrackCard } from "track_card.slint";
+import { T, App, Page, TrackItem, PinItem, CardItem, TopArtistItem, WheelEntry, ChartRow, LyricLine, MenuEntry, InfoLine, PlaylistCardAction, PlaylistCardState } from "state.slint";
+import { LandingPage, ChartPage } from "landing.slint";
+import { HistoryPage } from "history.slint";
+
+export { Theme, Icons, MaterialIcons, App, T, Page, TrackItem, PinItem, CardItem, TopArtistItem, WheelEntry, ChartRow, LyricLine, MenuEntry, InfoLine, PlaylistCardAction, PlaylistCardState }
+
+component CaptionButton inherits Rectangle {
+    in property <int> kind;
+    in property <bool> maximized;
+    callback clicked;
+    width: 46px;
+    height: 32px;
+    border-width: ta.focused ? 2px : 0px;
+    border-color: ta.has-hover && kind == 2 ? #fff : Theme.primary;
+    background: ta.has-hover ? (kind == 2 ? #c42b1c : Theme.state-hover) : transparent;
+    animate background { duration: App.motion ? 150ms : 0ms; }
+    property <brush> ink: ta.has-hover && kind == 2 ? #fff : Theme.on-surface;
+    if kind == 0: Rectangle {
+        width: 10px; height: 1px;
+        background: ink;
+    }
+    if kind == 1 && !maximized: Rectangle {
+        width: 10px; height: 10px;
+        border-width: 1px; border-color: ink; border-radius: 1px;
+    }
+    if kind == 1 && maximized: Path {
+        width: 10px; height: 10px;
+        commands: "M 2 2.5 H 7.5 V 10 H 0 V 2.5 Z M 2.5 2.5 V 0.5 H 9.5 V 7.5 H 7.5";
+        stroke: ink; stroke-width: 1px;
+        viewbox-width: 10; viewbox-height: 10;
+    }
+    if kind == 3: Rectangle {
+        width: 10px; height: 8px;
+        border-width: 1px; border-color: ink; border-radius: 1px;
+        Rectangle { x: 4px; y: 3px; width: 4px; height: 3px; background: ink; }
+    }
+    if kind == 2: Path {
+        width: 10px; height: 10px;
+        commands: "M 0 0 L 10 10 M 10 0 L 0 10";
+        stroke: ink; stroke-width: 1px;
+        viewbox-width: 10; viewbox-height: 10;
+    }
+    ta := ButtonArea {
+        label: kind == 0 ? T.t("Свернуть")
+            : kind == 1 ? (maximized ? T.t("Восстановить") : T.t("Развернуть"))
+            : kind == 2 ? T.t("Закрыть") : T.t("Мини-плеер");
+        clicked => { root.clicked(); }
+    }
+}
+
+component ResizeEdge inherits TouchArea {
+    in property <int> dir;
+    mouse-cursor: dir == 0 || dir == 4 ? MouseCursor.ns-resize
+        : dir == 2 || dir == 6 ? MouseCursor.ew-resize
+        : dir == 1 || dir == 5 ? MouseCursor.nesw-resize : MouseCursor.nwse-resize;
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+            App.resize-window(dir);
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: App.app-name;
+    icon: Theme.logo;
+    no-frame: true;
+    always-on-top: App.mini;
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: App.mini ? 320px : 960px;
+    min-height: App.mini ? 88px : 640px;
+    default-font-size: 16px;
+    background: Theme.surface;
+
+    property <length> pad: 12px;
+    property <length> top: 40px;
+    property <float> startup-veil: App.startup-loading ? 1 : 0;
+    animate startup-veil { duration: App.motion && !App.startup-loading ? 260ms : 0ms; easing: ease-in-out; }
+    property <length> navbar-w: App.nav-collapsed ? 80px : 224px;
+    animate navbar-w { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease-in-out; }
+    property <length> gap: 12px;
+    property <length> bar-h: 92px;
+    property <length> bar-y: root.height - pad - bar-h;
+    property <length> sound-bottom: bar-y - gap;
+    property <bool> wave-dialog: App.wave-settings-open && App.page == Page.wave && !App.mini && !App.fullscreen && !App.logged-out;
+    property <length> wave-backdrop-width;
+    property <length> wave-backdrop-height;
+    property <bool> frozen-wave: wave-dialog && App.wave-settings-backdrop.width > 0
+        && self.width == wave-backdrop-width && self.height == wave-backdrop-height;
+    public function wave-accepts-wheel(x: length, y: length) -> bool {
+        return wave-tune.accepts-wheel(x, y);
+    }
+    public function wave-wheel-step(delta: length) {
+        wave-tune.wheel-step(delta);
+    }
+
+    navbar := Navbar {
+        visible: !App.logged-out && !App.fullscreen && !App.mini && !root.frozen-wave;
+        x: pad;
+        y: top;
+        width: navbar-w;
+        height: max(0px, bar-y - gap - self.y);
+    }
+
+    content := Rectangle {
+        visible: !App.logged-out && !App.fullscreen && !App.mini && !root.frozen-wave;
+        x: pad + navbar-w + gap;
+        y: top;
+        width: parent.width - self.x - pad;
+        height: max(0px, bar-y - gap - top);
+        border-radius: App.page == Page.list ? 0px : Theme.radius-size-xxl;
+        background: Theme.surface;
+        clip: true;
+
+        if App.page == Page.list: ListPage { }
+        if App.page == Page.collection: CollectionPage { }
+        if App.page == Page.wave: WavePage { }
+        if App.page == Page.search: SearchPage { }
+        if App.page == Page.artist: ArtistPage { }
+        if App.page == Page.artists: MyArtistsPage { }
+        if App.page == Page.settings: SettingsPage { }
+        if App.page == Page.grid: GridPage { }
+        if App.page == Page.trends || App.page == Page.concerts || App.page == Page.nonmusic || App.page == Page.landing: LandingPage { }
+        if App.page == Page.chart: ChartPage { }
+        if App.page == Page.history: HistoryPage { }
+        if App.page != Page.list && App.page != Page.collection && App.page != Page.wave && App.page != Page.search && App.page != Page.artist && App.page != Page.artists && App.page != Page.settings && App.page != Page.grid && App.page != Page.trends && App.page != Page.concerts && App.page != Page.nonmusic && App.page != Page.chart && App.page != Page.history && App.page != Page.landing: Text {
+            text: T.t("Раздел в разработке");
+            color: Theme.on-surface-variant;
+            font-size: Theme.font-size-headline-xs;
+        }
+
+        if App.overview-open: TouchArea { clicked => { App.overview-open = false; } }
+        if App.overview-open: Fade {
+            x: parent.width - overview.width - Theme.spacer-size-l;
+            y: parent.height - overview.height - Theme.spacer-size-l;
+            width: overview.width;
+            height: overview.height;
+            rise: 8px;
+            overview := OverviewModal { limit: content.height - 2 * Theme.spacer-size-l; }
+        }
+    }
+
+    if App.cover-open: Fade {
+        x: content.x;
+        y: content.y;
+        width: content.width;
+        height: content.height;
+        Rectangle {
+        border-radius: Theme.radius-size-xl;
+        background: #0000000d;
+        TouchArea { clicked => { App.cover-open = false; } }
+        modal := SoftPanel {
+            x: 13px;
+            y: 13px;
+            width: parent.width - 26px;
+            height: parent.height - 26px;
+            border-radius: Theme.radius-size-xl;
+            border-width: 1px;
+            border-color: Theme.outline-variant;
+            TouchArea { }
+            property <length> side: min(self.height - 114px, self.width - 114px);
+            Rectangle {
+                x: (parent.width - parent.side) / 2;
+                y: (parent.height - parent.side) / 2;
+                width: parent.side;
+                height: parent.side;
+                border-radius: Theme.radius-size-m;
+                clip: true;
+                Image { width: parent.width; height: parent.height; source: App.cover-view; image-fit: cover; }
+            }
+            Rectangle {
+                x: parent.width - 53px;
+                y: 17px;
+                width: 32px;
+                height: 32px;
+                border-radius: 16px;
+                background: close-ta.has-hover ? Theme.state-hover : #0000001a;
+                animate background { duration: App.motion ? 150ms : 0ms; }
+                Icon { source: MaterialIcons.close; size: 20px; colorize: Theme.on-surface; }
+                close-ta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { App.cover-open = false; } }
+            }
+        }
+        }
+    }
+
+    if App.eq-open: TouchArea {
+        clicked => { App.eq-open = false; }
+    }
+
+    if !App.mini && !App.logged-out && !App.fullscreen: PlayerBar {
+        visible: !root.frozen-wave;
+        x: pad;
+        y: bar-y;
+        width: parent.width - 2 * pad;
+        height: bar-h;
+    }
+
+    if App.fullscreen: FullscreenPlayer {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    if App.eq-open: Fade {
+        x: parent.width - sound.width - 16px;
+        y: sound-bottom - sound.height;
+        width: sound.width;
+        height: sound.height;
+        rise: 8px;
+        sound := SoundSettings { available-height: max(0px, sound-bottom - top); }
+    }
+
+    if App.track-about-open: TouchArea {
+        clicked => { App.track-about-open = false; }
+    }
+    if App.track-about-open: Rectangle {
+        x: App.fullscreen ? 0 : content.x + content.border-width;
+        y: App.fullscreen ? 0 : content.y + content.border-width;
+        width: App.fullscreen ? parent.width : content.width - 2 * content.border-width;
+        height: App.fullscreen ? parent.height : content.height - 2 * content.border-width;
+        border-radius: App.fullscreen ? 0 : max(0px, content.border-radius - content.border-width);
+        clip: true;
+        Fade {
+            x: parent.width - self.width - Theme.spacer-size-m;
+            y: Theme.spacer-size-xxxxl;
+            width: 430px;
+            height: max(0px, min(
+                root.height - (App.fullscreen ? 2 * Theme.spacer-size-xxl + Theme.spacer-size-l : 156px),
+                parent.height - self.y - Theme.spacer-size-m
+            ));
+            rise: 8px;
+            TrackAboutModal { height: parent.height; }
+        }
+    }
+
+    if App.track-card-open && !App.fullscreen: Fade {
+        x: content.x + content.width - self.width - Theme.spacer-size-m;
+        y: content.y + Theme.spacer-size-m;
+        width: 430px;
+        height: max(0px, content.height - 2 * Theme.spacer-size-m);
+        rise: 8px;
+        TrackCard { height: parent.height; }
+    }
+
+    if App.shortcuts-open: Rectangle {
+        background: Theme.scrim;
+        TouchArea { clicked => { App.shortcuts-open = false; } }
+    }
+    if App.shortcuts-open: Fade {
+        x: (parent.width - shortcuts.width) / 2;
+        y: (parent.height - shortcuts.height) / 2;
+        width: shortcuts.width;
+        height: shortcuts.height;
+        rise: 8px;
+        shortcuts := ShortcutsModal { }
+    }
+
+    if App.about-open: Rectangle {
+        background: Theme.scrim;
+        TouchArea { clicked => { App.about-open = false; } }
+    }
+    if App.about-open: Fade {
+        x: (parent.width - about.width) / 2;
+        y: (parent.height - about.height) / 2;
+        width: about.width;
+        height: about.height;
+        rise: 8px;
+        about := AboutModal { limit: root.height - Theme.spacer-size-xxxxl; }
+    }
+
+    if App.menu-open: TrackMenu { }
+
+    if App.account-open: AccountMenu { anchor-y: navbar.y + navbar.height - 68px; }
+
+    if App.logged-out: LoginScreen {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    TouchArea {
+        x: 4px;
+        y: 0;
+        width: parent.width - self.x - 4 * 46px;
+        height: top - 4px;
+        property <bool> dragging;
+        moved => {
+            if self.pressed && !dragging && (abs(self.mouse-x - self.pressed-x) >= 4px || abs(self.mouse-y - self.pressed-y) >= 4px) {
+                dragging = true;
+                App.drag-window();
+            }
+        }
+        changed pressed => { if !self.pressed { dragging = false; } }
+        double-clicked => { App.toggle-maximize(); }
+    }
+
+    HorizontalLayout {
+        x: parent.width - 4 * 46px;
+        y: 0;
+        height: 32px;
+        CaptionButton { kind: 3; clicked => { App.toggle-mini(); } }
+        CaptionButton { kind: 0; clicked => { App.minimize(); } }
+        CaptionButton { kind: 1; maximized: App.maximized; clicked => { App.toggle-maximize(); } }
+        CaptionButton { kind: 2; clicked => { App.close(); } }
+    }
+
+    if !App.maximized: ResizeEdge { dir: 0; x: 8px; y: 0; width: parent.width - 16px; height: 4px; }
+    if !App.maximized: ResizeEdge { dir: 4; x: 8px; y: parent.height - 4px; width: parent.width - 16px; height: 4px; }
+    if !App.maximized: ResizeEdge { dir: 6; x: 0; y: 8px; width: 4px; height: parent.height - 16px; }
+    if !App.maximized: ResizeEdge { dir: 2; x: parent.width - 4px; y: 32px; width: 4px; height: parent.height - 40px; }
+    if !App.maximized: ResizeEdge { dir: 7; x: 0; y: 0; width: 8px; height: 8px; }
+    if !App.maximized: ResizeEdge { dir: 1; x: parent.width - 8px; y: 0; width: 8px; height: 8px; }
+    if !App.maximized: ResizeEdge { dir: 5; x: 0; y: parent.height - 8px; width: 8px; height: 8px; }
+    if !App.maximized: ResizeEdge { dir: 3; x: parent.width - 8px; y: parent.height - 8px; width: 8px; height: 8px; }
+
+    Rectangle {
+        property <length> cover-w: App.toast-has-cover ? 40px + 8px : 0px;
+        property <string> now: App.toast;
+        property <string> kept;
+        property <bool> on: now != "";
+        property <float> k: on ? 1 : 0;
+        animate k { duration: App.motion ? 170ms : 0ms; easing: ease-out; }
+        init => { kept = now; }
+        changed now => {
+            if now != "" {
+                kept = now;
+            }
+        }
+        visible: k > 0;
+        x: (parent.width - self.width) / 2;
+        y: bar-y - self.height - gap + (1 - k) * 14px;
+        opacity: k;
+        width: min(parent.width * 0.9, max(App.toast-has-cover ? 360px : 0px, (App.toast-link != "" ? rich.preferred-width : toast-text.preferred-width) + cover-w + 32px));
+        height: 56px;
+        border-radius: Theme.radius-size-xs;
+        background: Theme.inverse-surface;
+        drop-shadow-blur: 20px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: #0000003d;
+        if App.toast-has-cover && App.toast-icon.width == 0: Cover {
+            x: 8px;
+            width: 40px;
+            height: 40px;
+            radius: Theme.radius-size-s;
+            source: App.toast-cover;
+        }
+        if App.toast-has-cover && App.toast-icon.width > 0: Rectangle {
+            x: 8px;
+            width: 40px;
+            height: 40px;
+            border-radius: Theme.radius-size-s;
+            background: Theme.inverse-on-surface.with-alpha(0.10);
+            Icon {
+                source: App.toast-icon;
+                size: Theme.icon-size-xs;
+                colorize: App.toast-icon-unset ? Theme.inverse-on-surface : Theme.inverse-primary;
+            }
+        }
+        toast-text := Text {
+            x: 16px + cover-w - (App.toast-has-cover ? 8px : 0px);
+            width: parent.width - self.x - 16px;
+            text: parent.kept;
+            overflow: elide;
+            vertical-alignment: center;
+            color: Theme.inverse-on-surface;
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+            visible: App.toast-link == "";
+        }
+        rich := HorizontalLayout {
+            x: toast-text.x;
+            width: parent.width - self.x - 16px;
+            visible: App.toast-link != "";
+            alignment: start;
+            spacing: 7px;
+            Text {
+                text: App.toast;
+                vertical-alignment: center;
+                color: Theme.inverse-on-surface;
+                font-size: Theme.font-size-label-m;
+                font-weight: 500;
+            }
+            Text {
+                max-width: 120px;
+                text: App.toast-title;
+                overflow: elide;
+                vertical-alignment: center;
+                color: title-ta.has-hover ? Theme.inverse-primary : Theme.inverse-on-surface;
+                font-size: Theme.font-size-label-m;
+                font-weight: 500;
+                title-ta := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { App.toast-open(false); }
+                }
+            }
+            Text {
+                text: App.toast-mid;
+                vertical-alignment: center;
+                color: Theme.inverse-on-surface;
+                font-size: Theme.font-size-label-m;
+                font-weight: 500;
+            }
+            Text {
+                text: App.toast-link;
+                vertical-alignment: center;
+                color: link-ta.has-hover ? Theme.inverse-primary : Theme.inverse-on-surface;
+                font-size: Theme.font-size-label-m;
+                font-weight: 500;
+                link-ta := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { App.toast-open(true); }
+                }
+            }
+        }
+    }
+
+    if App.update-version != "": Rectangle {
+        property <float> k: App.motion ? 0 : 1;
+        init => { k = 1; }
+        animate k { duration: App.motion ? 160ms : 0ms; easing: ease-out; }
+        opacity: k;
+        x: (parent.width - self.width) / 2;
+        y: Theme.spacer-size-m - (1 - k) * 16px;
+        width: min(parent.width * 0.9, update-text.preferred-width + Theme.spacer-size-l + Theme.spacer-size-m + changes.width + Theme.spacer-size-m + update-btn.width + Theme.spacer-size-xxs);
+        height: update-btn.height + 2 * Theme.spacer-size-xxs;
+        border-radius: Theme.radius-size-l;
+        background: Theme.surface-container-high;
+        border-width: 1px;
+        border-color: Theme.outline-variant;
+        drop-shadow-blur: 20px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: #0000003d;
+        update-text := Text {
+            x: Theme.spacer-size-l;
+            width: changes.x - self.x - Theme.spacer-size-m;
+            text: T.t("Доступна версия ") + App.update-version;
+            overflow: elide;
+            vertical-alignment: center;
+            color: Theme.on-surface;
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+        }
+        changes := Text {
+            x: update-btn.x - self.width - Theme.spacer-size-m;
+            text: T.t("Что изменилось");
+            vertical-alignment: center;
+            color: changes-ta.has-hover ? Theme.on-surface : Theme.on-surface-variant;
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+            changes-ta := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { App.update-changes(); }
+            }
+        }
+        update-btn := Rectangle {
+            x: parent.width - self.width - Theme.spacer-size-xxs;
+            width: max(126px, update-label.preferred-width + 2 * Theme.spacer-size-l);
+            height: 32px;
+            border-radius: self.height / 2;
+            background: update-ta.pressed ? Theme.state-pressed
+                : update-ta.has-hover ? Theme.state-hover
+                : Theme.surface-container-highest;
+            opacity: App.update-busy ? 0.6 : 1;
+            update-label := Text {
+                text: App.update-busy ? T.t("Загрузка…") : App.update-can-install && !App.update-notify-only
+                    ? T.t("Обновить") : T.t("Открыть страницу релизов");
+                color: Theme.on-surface;
+                font-size: Theme.font-size-label-m;
+                font-weight: 500;
+            }
+            update-ta := TouchArea {
+                enabled: !App.update-busy;
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { App.update-install(); }
+            }
+        }
+    }
+
+    if App.hint-open: Rectangle {
+        x: max(8px, min(parent.width - self.width - 8px, App.hint-x - self.width / 2));
+        y: App.hint-y - self.height - 8px;
+        width: hint-label.preferred-width + 24px;
+        height: 32px;
+        border-radius: Theme.radius-size-m;
+        background: Theme.inverse-surface;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: #0000003d;
+        hint-label := Text {
+            text: App.hint-text;
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+            color: Theme.inverse-on-surface;
+        }
+    }
+
+    if App.mini: MiniPlayer {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    FocusScope {
+        visible: root.wave-dialog;
+        x: 0;
+        y: root.top;
+        width: root.width;
+        height: root.height - root.top;
+        changed visible => {
+            if self.visible {
+                root.wave-backdrop-width = root.width;
+                root.wave-backdrop-height = root.height;
+                self.focus();
+            }
+        }
+        key-pressed(event) => {
+            if event.text != Key.Escape { return reject; }
+            App.close-wave-settings();
+            accept
+        }
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            clip: true;
+            if root.frozen-wave: Image {
+                x: 0;
+                y: -root.top;
+                width: root.width;
+                height: root.height;
+                image-fit: fill;
+                source: App.wave-settings-backdrop;
+            }
+            Rectangle {
+                background: Theme.surface.with-alpha(root.frozen-wave ? 0.18 : 0.42);
+            }
+            TouchArea {
+                clicked => { App.close-wave-settings(); }
+                scroll-event(_) => { accept }
+            }
+        }
+        wave-tune := WaveTune {
+            active: root.wave-dialog;
+            limit: min(588px, parent.height - 32px);
+            width: min(448px, parent.width - 32px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+
+    if !App.logged-out: TipLayer {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    if root.startup-veil > 0 && !App.logged-out && !App.mini: startup-overlay := Rectangle {
+        y: 32px;
+        height: parent.height - self.y;
+        property <bool> can-continue;
+        background: Theme.surface.with-alpha(root.startup-veil);
+        Timer {
+            interval: 12000ms;
+            running: App.startup-loading && !startup-overlay.can-continue;
+            triggered => { startup-overlay.can-continue = true; }
+        }
+        FocusScope {
+            init => { self.focus(); }
+        }
+        TouchArea { scroll-event(e) => { accept } }
+        VerticalLayout {
+            width: min(parent.width - 48px, 360px);
+            height: self.preferred-height;
+            alignment: center;
+            spacing: 18px;
+            Rectangle {
+                height: 82px;
+                opacity: root.startup-veil;
+                transform-scale: 0.94 + root.startup-veil * 0.06;
+                Image {
+                    width: 68px;
+                    height: 68px;
+                    source: Theme.logo;
+                }
+            }
+            Rectangle {
+                height: 24px;
+                for i in 3: Rectangle {
+                    property <float> beat: App.motion && App.startup-loading
+                        ? (1 + sin((animation-tick() / 1ms) * 0.33deg - i * 75deg)) / 2 : 0.5;
+                    x: parent.width / 2 + (i - 1) * 11px - 2.5px;
+                    width: 5px;
+                    height: 7px + 17px * self.beat;
+                    border-radius: 2.5px;
+                    background: Theme.primary.with-alpha(root.startup-veil * (0.65 + 0.35 * self.beat));
+                }
+            }
+            Text {
+                text: T.t("Подготавливаем музыку");
+                horizontal-alignment: center;
+                font-size: Theme.font-size-label-l;
+                color: Theme.on-surface-variant.with-alpha(root.startup-veil);
+            }
+            if startup-overlay.can-continue && App.startup-loading: PillButton {
+                text: T.t("Открыть сейчас");
+                clicked => { App.skip-startup(); }
+            }
+        }
+    }
+
+    if App.repaint: Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000001;
+    }
+}

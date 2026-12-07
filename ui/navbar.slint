@@ -1,0 +1,246 @@
+
+import { Theme } from "theme.slint";
+import { MaterialIcons, Icon, Cover, ButtonArea, BarButton, ScrollBar } from "widgets.slint";
+import { T, App, Page } from "state.slint";
+
+component NavLink inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <Page> page;
+    property <bool> selected: App.page == page;
+    property <brush> ink: selected ? Theme.on-secondary-container : Theme.on-surface-variant;
+    height: 44px;
+    border-radius: 22px;
+    border-width: ta.focused ? 2px : 0px;
+    border-color: Theme.primary;
+    background: selected ? Theme.secondary-container : transparent;
+
+    Rectangle {
+        border-radius: 22px;
+        background: ta.pressed ? Theme.pressed-layer : ta.has-hover ? Theme.hover-layer : transparent;
+        animate background { duration: App.motion ? Theme.duration-transition : 0ms; }
+    }
+    Icon {
+        x: App.nav-collapsed ? (parent.width - self.width) / 2 : 16px;
+        source: root.icon;
+        size: 22px;
+        colorize: root.ink;
+    }
+    if !App.nav-collapsed: Text {
+        x: 52px;
+        width: parent.width - self.x - 12px;
+        text: root.text;
+        overflow: elide;
+        vertical-alignment: center;
+        font-size: Theme.font-size-label-m;
+        font-weight: selected ? 650 : 500;
+        color: root.ink;
+    }
+    ta := ButtonArea {
+        label: root.text;
+        clicked => { App.navigate(root.page); }
+    }
+
+    property <bool> tip-hot: App.nav-collapsed && ta.has-hover;
+    changed tip-hot => {
+        if self.tip-hot {
+            App.tip = root.text;
+            App.tip-x = self.absolute-position.x + self.width + 12px;
+            App.tip-y = self.absolute-position.y + self.height / 2;
+            App.tip-above = false;
+            App.tip-below = false;
+        } else if App.tip == root.text {
+            App.tip = "";
+        }
+    }
+}
+
+export component Navbar inherits Rectangle {
+    property <bool> c: App.nav-collapsed;
+    background: Theme.surface-container;
+    border-radius: Theme.radius-size-xxl;
+    clip: true;
+
+    if !c: Image {
+        x: 14px;
+        y: 18px;
+        width: 32px;
+        height: 32px;
+        source: Theme.logo;
+        ButtonArea { label: T.t("Моя волна"); clicked => { App.navigate(Page.wave); } }
+    }
+    if !c: Text {
+        x: 54px;
+        y: 16px;
+        width: parent.width - self.x - 42px;
+        height: 36px;
+        text: App.app-name;
+        overflow: elide;
+        vertical-alignment: center;
+        font-size: Theme.font-size-label-s;
+        font-weight: 600;
+        color: Theme.on-surface;
+    }
+    BarButton {
+        x: c ? (parent.width - self.width) / 2 : parent.width - 42px;
+        y: c ? 12px : 18px;
+        icon: c ? MaterialIcons.expand : MaterialIcons.collapse;
+        icon-size: 20px;
+        tip: c ? T.t("Развернуть сайдбар") : T.t("Свернуть сайдбар");
+        clicked => { App.tip = ""; App.toggle-navbar(); }
+    }
+
+    nav-links := VerticalLayout {
+        x: 8px;
+        y: c ? 54px : 64px;
+        width: parent.width - 16px;
+        height: self.preferred-height;
+        spacing: 2px;
+        NavLink { icon: MaterialIcons.wave; text: T.t("Моя волна"); page: Page.wave; }
+        NavLink { icon: MaterialIcons.search; text: T.t("Поиск"); page: Page.search; }
+        if !App.hide-nav-trends: NavLink { icon: MaterialIcons.trends; text: T.t("Для вас и Тренды"); page: Page.trends; }
+        if !App.hide-nav-concerts: NavLink { icon: MaterialIcons.concerts; text: T.t("Концерты"); page: Page.concerts; }
+        if !App.hide-nav-nonmusic: NavLink { icon: MaterialIcons.podcasts; text: T.t("Книги и подкасты"); page: Page.nonmusic; }
+        NavLink { icon: MaterialIcons.collection; text: T.t("Коллекция"); page: Page.collection; }
+    }
+    if App.pins.length > 0: Rectangle {
+        x: 16px;
+        y: nav-links.y + nav-links.height + 10px;
+        width: parent.width - 32px;
+        height: 1px;
+        background: Theme.outline-variant;
+    }
+
+    pins := Flickable {
+        x: 0;
+        y: nav-links.y + nav-links.height + 16px;
+        width: parent.width;
+        property <length> available: max(0px, profile.y - self.y - 8px);
+        height: available < 56px ? available : floor(available / 56px) * 56px;
+        content-height: max(self.height, App.pins.length * 56px);
+        for pin[i] in App.pins: Rectangle {
+            x: 8px;
+            y: i * 56px;
+            width: pins.width - 16px;
+            height: 56px;
+            border-radius: Theme.radius-size-m;
+            border-width: pin-ta.focused || more-ta.focused ? 2px : 0px;
+            border-color: Theme.primary;
+            background: pin-ta.has-hover || more-ta.has-hover ? Theme.hover-layer : transparent;
+            animate background { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+            Cover {
+                x: 12px;
+                width: 40px;
+                height: 40px;
+                source: pin.cover;
+                round: pin.round;
+                radius: Theme.radius-size-m;
+            }
+            if !c: VerticalLayout {
+                x: 58px;
+                width: max(0px, parent.width - self.x - 42px);
+                alignment: center;
+                Text {
+                    text: pin.title;
+                    overflow: elide;
+                    font-size: Theme.font-size-label-s;
+                    font-weight: 500;
+                    color: Theme.on-surface;
+                }
+                Text {
+                    text: pin.subtitle;
+                    overflow: elide;
+                    font-size: Theme.font-size-label-s;
+                    font-weight: 500;
+                    color: Theme.on-surface-variant;
+                }
+            }
+            pin-ta := ButtonArea {
+                label: pin.title;
+                clicked => { App.open-pin(i); }
+            }
+            property <bool> tip-hot: c && pin-ta.has-hover;
+            changed tip-hot => {
+                if self.tip-hot {
+                    App.tip = pin.title;
+                    App.tip-x = self.absolute-position.x + self.width + 8px;
+                    App.tip-y = self.absolute-position.y + self.height / 2;
+                    App.tip-above = false;
+                    App.tip-below = false;
+                } else if App.tip == pin.title {
+                    App.tip = "";
+                }
+            }
+            Icon {
+                x: parent.width - 32px;
+                size: 20px;
+                source: MaterialIcons.more;
+                visible: !c && (pin-ta.has-hover || more-ta.has-hover || more-ta.focused);
+                colorize: more-ta.focused ? Theme.primary : more-ta.has-hover ? Theme.on-surface : Theme.on-surface-variant;
+            }
+            more-ta := ButtonArea {
+                x: parent.width - 40px;
+                width: 36px;
+                height: 36px;
+                enabled: !c;
+                label: T.t("Ещё") + ": " + pin.title;
+                clicked => { App.open-pin-menu(i, self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height); }
+            }
+        }
+    }
+
+    if pins.height > 0px && pins.content-height > pins.height: ScrollBar {
+        remember: false;
+        persistent: true;
+        y: pins.y;
+        height: pins.height;
+        content-y <=> pins.content-y;
+        content-height: pins.content-height;
+    }
+
+    profile := Rectangle {
+        x: 8px;
+        y: parent.height - self.height - 8px;
+        width: parent.width - 16px;
+        height: 56px;
+        border-radius: 20px;
+        border-width: account.focused ? 2px : 1px;
+        border-color: account.focused ? Theme.primary
+            : Theme.outline-variant.with-alpha(account.has-hover || App.account-open ? 1 : 0.78);
+        background: App.account-open ? Theme.secondary-container : account.has-hover ? Theme.hover-layer : transparent;
+
+        Cover {
+            x: c ? (parent.width - self.width) / 2 : 12px;
+            width: 36px;
+            height: 36px;
+            round: true;
+            source: App.avatar;
+            if App.avatar.width == 0: Icon {
+                source: MaterialIcons.account;
+                colorize: Theme.on-surface-variant;
+            }
+        }
+        if !c: VerticalLayout {
+            x: 60px;
+            width: parent.width - self.x - 12px;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: App.login;
+                overflow: elide;
+                font-size: Theme.font-size-label-m;
+                font-weight: 600;
+                color: Theme.on-surface;
+            }
+            if App.plus: Text {
+                text: T.t("Яндекс Плюс");
+                font-size: Theme.font-size-label-xs;
+                color: Theme.on-surface-variant;
+            }
+        }
+        account := ButtonArea {
+            label: App.login != "" ? App.login : T.t("Управление аккаунтом");
+            clicked => { App.account-open = !App.account-open; }
+        }
+    }
+}

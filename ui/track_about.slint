@@ -1,0 +1,114 @@
+
+import { Theme } from "theme.slint";
+import { MaterialIcons, Icon, ExplicitMark, SoftPanel } from "widgets.slint";
+import { App, InfoLine } from "state.slint";
+
+component InfoRow inherits VerticalLayout {
+    in property <InfoLine> line;
+    callback clicked;
+    spacing: Theme.spacer-size-xxxs;
+    if line.title != "": Text {
+        text: line.title;
+        wrap: word-wrap;
+        height: max(Theme.font-line-height-label-l, self.preferred-height);
+        font-size: Theme.font-size-label-l;
+        font-weight: 500;
+        color: Theme.on-surface;
+    }
+    Text {
+        text: line.value;
+        wrap: word-wrap;
+        height: max(Theme.font-line-height-label-l, self.preferred-height);
+        font-size: Theme.font-size-label-l;
+        font-weight: 500;
+        color: line.link && link-ta.has-hover ? Theme.on-surface : Theme.on-surface-variant;
+        animate color { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+        link-ta := TouchArea {
+            enabled: line.link;
+            mouse-cursor: line.link ? MouseCursor.pointer : MouseCursor.default;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
+component TextShimmer inherits Rectangle {
+    height: 12px;
+    Rectangle {
+        x: 0;
+        width: parent.width * 0.3;
+        border-radius: Theme.radius-size-s;
+        background: Theme.surface-container-highest;
+    }
+}
+
+export component TrackAboutModal inherits SoftPanel {
+    width: 430px;
+    border-radius: Theme.radius-size-xl;
+    border-width: 1px;
+    border-color: Theme.outline-variant;
+    drop-shadow-blur: 20px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: Theme.dark ? #0000007a : #0000003d;
+    TouchArea { }
+
+    header := Rectangle {
+        x: 17px;
+        y: 1px;
+        width: root.width - 34px;
+        height: 2 * Theme.spacer-size-xl + max(close.height, title.height);
+        title := Text {
+            x: 0px;
+            y: Theme.spacer-size-xl + max(0px, (close.height - self.height) / 2);
+            width: close.x - Theme.spacer-size-xxs - (App.track-about-explicit ? 22px : 0px);
+            height: min(3 * Theme.font-line-height-headline-xs, self.preferred-height);
+            text: App.track-about-title + (App.track-about-version == "" ? "" : " " + App.track-about-version);
+            wrap: word-wrap;
+            overflow: elide;
+            font-size: Theme.font-size-headline-xs;
+            font-weight: 700;
+            color: Theme.on-surface;
+        }
+        if App.track-about-explicit: ExplicitMark {
+            x: min(title.width, title.preferred-width) + 6px;
+            y: Theme.spacer-size-xl + 8px;
+            size: 16px;
+        }
+        close := Rectangle {
+            x: parent.width - self.width;
+            y: Theme.spacer-size-xl;
+            width: 32px;
+            height: 32px;
+            border-radius: 16px;
+            background: close-ta.has-hover ? Theme.state-hover : Theme.surface-container-highest;
+            animate background { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+            Icon { source: MaterialIcons.close; size: 20px; colorize: Theme.on-surface; }
+            close-ta := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { App.track-about-open = false; }
+            }
+        }
+    }
+
+    Flickable {
+        x: 1px;
+        y: header.y + header.height;
+        width: root.width - 2px;
+        height: root.height - self.y - 1px - Theme.spacer-size-xl;
+        content-height: body.preferred-height;
+        body := VerticalLayout {
+            x: Theme.spacer-size-l;
+            width: root.width - 2px - 2 * Theme.spacer-size-l - 15px;
+            height: self.preferred-height;
+            padding-top: Theme.spacer-size-xl;
+            spacing: Theme.spacer-size-l;
+            alignment: start;
+            for line[i] in App.track-about-lines: VerticalLayout {
+                if line.shimmer: TextShimmer { }
+                if !line.shimmer: InfoRow {
+                    line: line;
+                    clicked => { App.track-about-link(i); }
+                }
+            }
+        }
+    }
+}

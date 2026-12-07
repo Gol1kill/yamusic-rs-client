@@ -1,0 +1,671 @@
+
+import { Theme } from "theme.slint";
+import { Icons, MaterialIcons, Icon, Cover, Shimmer, NavArrows, Field, ArtistLinks, ScrollBar, ButtonArea } from "widgets.slint";
+import { T, App, TrackItem } from "state.slint";
+import { TrackRow, AlbumTrackRow, Tab } from "rows.slint";
+
+export component HeaderButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <string> action-label: root.text;
+    in property <bool> primary;
+    callback clicked;
+    height: 40px;
+    width: text == "" ? 40px : label.preferred-width + 20px + 4px + 40px;
+    border-radius: self.height / 2;
+    border-width: ta.focused ? 2px : 0px;
+    border-color: primary ? Theme.on-primary : Theme.primary;
+    background: primary
+        ? (ta.pressed ? Theme.primary-pressed : ta.has-hover ? Theme.primary-hover : Theme.primary)
+        : (ta.pressed ? Theme.state-pressed : ta.has-hover ? Theme.state-hover : Theme.surface-container-highest);
+    animate background { duration: App.motion ? Theme.duration-transition : 0ms; }
+    property <brush> ink: primary ? Theme.on-primary : Theme.on-surface;
+    Icon {
+        x: text == "" ? 10px : 20px;
+        source: icon;
+        size: 20px;
+        colorize: ink;
+    }
+    label := Text {
+        x: 44px;
+        text: root.text;
+        font-size: Theme.font-size-label-s;
+        font-weight: 500;
+        color: ink;
+        visible: root.text != "";
+    }
+    ta := ButtonArea {
+        label: root.action-label;
+        clicked => { root.clicked(); }
+    }
+}
+
+component ListContent inherits TouchArea {
+    property <bool> album: App.list-kind == "album";
+    property <bool> likes: App.list-kind == "likes";
+    property <bool> playlist: App.list-kind == "playlist";
+    property <bool> artist: App.list-kind == "artist";
+    property <bool> dislikes: App.list-kind == "dislikes";
+    out property <bool> plain: dislikes || App.list-kind == "plain";
+    property <bool> short-head: likes || artist;
+    property <length> pad: 25px;
+    property <length> text-x: pad + 204px + 28px;
+    property <length> headline-size: self.width < 820px ? 34px : Theme.font-size-headline-xxl;
+    out property <length> scroll-offset: max(0px, -flick.content-y);
+    property <length> desc-extra: playlist ? max(0px, desc.height - one-line.preferred-height) : 0px;
+    property <bool> own: playlist && App.list-own;
+    property <bool> filter-focused;
+    property <length> edit-shift: App.list-edit == 1 ? 8px : 0px;
+    property <length> buttons-y: album ? 219px : short-head ? 214px : App.list-edit == 2 ? 426px : 242px + desc-extra + edit-shift;
+    property <length> search-y: buttons-y + (short-head ? 90px : 79px);
+    property <bool> nonmusic: album && App.list-tabs.length > 0;
+    property <bool> about: nonmusic && App.list-tab == 0;
+    property <length> tabs-y: buttons-y + 98px;
+    property <length> rows-y: dislikes ? 132px : plain ? 84px : nonmusic ? tabs-y + 40px + 16px : album ? buttons-y + 94px : search-y + 57px;
+    property <int> last-count: about && App.list-podcast ? min(5, App.tracks.length) : 0;
+    property <length> last-rows-y: rows-y + about-box.height + 8px + 12px + 26px + 16px;
+    changed about => {
+        flick.content-y = max(flick.content-y, min(0px, flick.height - flick.content-height));
+    }
+    property <int> hovered-last: about && self.has-hover && self.mouse-x >= row-x && self.mouse-x < self.width - 33px
+        ? floor((self.mouse-y - flick.content-y - last-rows-y) / row-h) : -1;
+    property <length> row-x: playlist && App.list-own ? pad + 12px : pad;
+    property <length> row-h: 56px;
+    property <bool> empty-tracks: !about && !App.list-loading && App.tracks.length == 0;
+    property <int> disk-rows: App.list-disks.length;
+    property <int> hovered-row: self.has-hover && self.mouse-x >= row-x && self.mouse-x < self.width - 33px
+        ? floor((self.mouse-y - flick.content-y - rows-y) / row-h) : -1;
+
+    flick := Flickable {
+        content-height: about
+            ? (last-count > 0 ? last-rows-y + last-count * row-h + 16px : rows-y + about-box.height) + 32px
+            : rows-y + (App.tracks.length + disk-rows) * row-h + (empty-tracks ? 80px : 0px)
+                + (album && App.list-label != "" ? 80px : 32px);
+        property <int> first: max(0, floor((-self.content-y - rows-y) / row-h) - disk-rows);
+        property <int> shown-rows: about ? 0 : min(App.tracks.length - first, ceil(self.height / row-h) + 2 + disk-rows);
+
+        Rectangle {
+            y: 0;
+            height: 340px;
+            background: @linear-gradient(180deg, App.list-tint 0%, App.list-tint.with-alpha(0) 100%);
+        }
+
+        if dislikes: HorizontalLayout {
+            x: pad;
+            y: 72px;
+            height: 36px;
+            spacing: 8px;
+            alignment: start;
+            Tab { text: T.t("Треки") + " • " + App.tracks.length; selected: true; }
+            Tab { text: T.t("Исполнители"); clicked => { App.open-grid("disliked-artists", T.t("Мои дизлайки")); } }
+        }
+
+        Cover {
+            visible: !plain;
+            x: pad;
+            y: 77px;
+            width: 204px;
+            height: 204px;
+            radius: Theme.radius-size-xl;
+            round: artist;
+            source: App.list-cover;
+            cover-ta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { App.open-cover("list"); } }
+            if own && (cover-ta.has-hover || poster-ta.has-hover): Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: 156px;
+                width: poster.preferred-width + 32px;
+                height: 32px;
+                border-radius: 16px;
+                background: #1a1a1ae6;
+                poster := Text {
+                    text: App.list-cover.width > 0 ? T.t("Изменить обложку") : T.t("Добавить обложку");
+                    font-size: Theme.font-size-label-m;
+                    font-weight: 500;
+                    color: #ffffff;
+                }
+            }
+            poster-ta := TouchArea {
+                x: 18px;
+                y: 156px;
+                width: 168px;
+                height: 32px;
+                enabled: own;
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { App.list-change-cover(); }
+            }
+        }
+
+        Text {
+            visible: !plain;
+            x: text-x;
+            y: 85px;
+            text: App.list-kind-label;
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+            color: Theme.on-surface-variant;
+        }
+        title := Text {
+            x: text-x;
+            y: 99px;
+            visible: App.list-edit == 0 && !plain;
+            width: min(self.preferred-width, parent.width - text-x - pad - (playlist && App.list-own ? 56px : 0px));
+            height: max(60px, self.preferred-height + 6px);
+            text: App.list-title;
+            overflow: elide;
+            vertical-alignment: center;
+            font-size: root.headline-size;
+            font-weight: 700;
+            color: Theme.on-surface;
+        }
+        title-ta := TouchArea {
+            x: text-x;
+            y: title.y;
+            width: title.width + 56px;
+            height: title.height;
+            enabled: own && App.list-edit == 0;
+            if own && App.list-edit == 0: Rectangle {
+                x: title.width + 16px;
+                y: 9px;
+                width: 40px;
+                height: 40px;
+                border-radius: 20px;
+                opacity: title-ta.has-hover ? 1 : 0;
+                animate opacity { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+                background: pencil-ta.has-hover ? Theme.state-hover : Theme.surface-container-highest;
+                animate background { duration: App.motion ? Theme.duration-transition : 0ms; }
+                Icon { source: Icons.pencil; size: 20px; colorize: Theme.on-surface; }
+                pencil-ta := TouchArea {
+                    enabled: title-ta.has-hover;
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.edit-title(); }
+                }
+            }
+        }
+        if App.list-edit > 0: Rectangle {
+            x: text-x;
+            y: 105px;
+            width: parent.width - text-x - 43px;
+            height: 57px;
+            border-radius: 2px;
+            border-width: 1.6px;
+            border-color: Theme.on-surface-variant;
+        }
+        title-field := Field {
+            x: text-x + 2px;
+            y: 105px;
+            width: parent.width - text-x - 47px;
+            height: 57px;
+            visible: App.list-edit > 0;
+            enabled: App.list-edit > 0;
+            single-line: true;
+            vertical-alignment: center;
+            font-size: root.headline-size;
+            font-weight: 700;
+            color: Theme.on-surface;
+            escape => { App.list-edit = 0; }
+            accepted => {
+                if App.list-edit == 1 {
+                    App.list-edit = 0;
+                    App.list-save-title(self.text);
+                }
+            }
+            edited => {
+                if self.text.character-count > 100 {
+                    self.undo();
+                }
+            }
+        }
+
+        if album: HorizontalLayout {
+            x: text-x;
+            y: max(166px, title.y + title.height + 5px);
+            width: self.preferred-width;
+            height: 20px;
+            spacing: 6px;
+            Cover { width: 20px; height: 20px; round: true; source: App.list-artist-cover; }
+            ArtistLinks {
+                width: self.content-width;
+                names: App.list-artists;
+                font-size: Theme.font-size-label-m;
+                ink: Theme.on-surface-variant;
+                ink-hover: Theme.primary;
+                clicked(i) => { App.list-open-artist(i); }
+            }
+            if App.list-year != "": Text {
+                text: "  •  " + App.list-year;
+                vertical-alignment: center;
+                font-size: Theme.font-size-label-m;
+                font-weight: 500;
+                color: Theme.on-surface-variant;
+            }
+        }
+        one-line := Text {
+            visible: false;
+            text: "Ag";
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+        }
+        desc := Text {
+            visible: playlist && App.list-edit != 2;
+            x: text-x;
+            y: 162px + edit-shift;
+            width: parent.width - text-x - pad;
+            height: playlist ? min(self.preferred-height, 3 * one-line.preferred-height) : 0px;
+            text: App.list-desc;
+            wrap: word-wrap;
+            overflow: elide;
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+            color: own && desc-ta.has-hover ? Theme.on-surface : Theme.on-surface-variant;
+            desc-ta := TouchArea {
+                enabled: own;
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.edit-desc(); }
+            }
+        }
+        if App.list-edit == 2: Rectangle {
+            x: text-x;
+            y: 168px;
+            width: parent.width - text-x - 43px;
+            height: 122px;
+            border-radius: 2px;
+            border-width: 1.6px;
+            border-color: Theme.on-surface-variant;
+            if desc-field.text == "": Text {
+                x: 2px;
+                y: 2px;
+                text: T.t("Добавить описание") + "...";
+                font-size: Theme.font-size-label-m;
+                font-weight: 500;
+                color: Theme.on-surface-variant;
+            }
+        }
+        desc-field := Field {
+            x: text-x + 2px;
+            y: 170px;
+            width: parent.width - text-x - 47px;
+            height: 118px;
+            visible: App.list-edit == 2;
+            enabled: App.list-edit == 2;
+            single-line: false;
+            wrap: word-wrap;
+            escape => { App.list-edit = 0; }
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+            color: Theme.on-surface;
+            edited => {
+                if self.text.character-count > 1000 {
+                    self.undo();
+                }
+            }
+        }
+        if App.list-edit == 2: Rectangle {
+            x: text-x;
+            y: 302px;
+            width: 114px;
+            height: 40px;
+            border-radius: 20px;
+            background: save-ta.has-hover ? Theme.state-hover : Theme.surface-container-highest;
+            Text { text: T.t("Сохранить"); font-size: Theme.font-size-label-s; font-weight: 500; color: Theme.on-surface; }
+            save-ta := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    App.list-edit = 0;
+                    if title-field.text != App.list-title {
+                        App.list-save-title(title-field.text);
+                    }
+                    App.list-save-desc(desc-field.text);
+                }
+            }
+        }
+        if App.list-edit == 2: Rectangle {
+            x: text-x + 137px;
+            y: 302px;
+            width: 66px;
+            height: 40px;
+            Text {
+                text: T.t("Отменить");
+                font-size: Theme.font-size-label-m;
+                font-weight: 500;
+                color: cancel-ta.has-hover ? Theme.on-surface : Theme.on-surface-variant;
+            }
+            cancel-ta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { App.list-edit = 0; } }
+        }
+        if !album && !plain: Text {
+            x: text-x;
+            y: short-head ? 162px : App.list-edit == 2 ? 374px : 190px + desc-extra + edit-shift;
+            width: parent.width - text-x - pad;
+            text: App.list-meta;
+            overflow: elide;
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+            color: Theme.on-surface-variant;
+        }
+
+        if !plain: Rectangle {
+            x: text-x;
+            y: buttons-y;
+            width: parent.width - self.x - 45px;
+            height: 40px;
+            actions := Rectangle {
+                property <length> gap: 12px;
+                property <length> likes-extra: App.list-likes == "" ? 0px : like-label.preferred-width + 24px;
+                property <length> compact-width: play-btn.width + 3 * 40px + 3 * gap;
+                property <bool> compact: own && self.width < compact-width + likes-extra + trailer-label.preferred-width + 64px + gap;
+                property <bool> compact-like: self.width < compact-width + likes-extra;
+
+                trailer-label := Text { visible: false; text: T.t("Трейлер"); font-size: Theme.font-size-label-s; font-weight: 500; }
+                like-label := Text { visible: false; text: App.list-likes; font-size: Theme.font-size-label-s; font-weight: 500; }
+                HorizontalLayout {
+                    x: 0;
+                    height: 40px;
+                    spacing: actions.gap;
+                    width: self.preferred-width;
+                    play-btn := HeaderButton { primary: true; icon: App.list-source && App.playing ? MaterialIcons.pause : MaterialIcons.play; text: T.t("Слушать"); clicked => { App.play-header(); } }
+                    if playlist: HeaderButton { icon: Icons.trailer-small; action-label: trailer-label.text; text: actions.compact ? "" : trailer-label.text; clicked => { App.list-trailer(); } }
+                    if album || playlist: HeaderButton { icon: App.list-liked ? MaterialIcons.liked : MaterialIcons.like; action-label: T.t("Нравится"); text: actions.compact-like ? "" : App.list-likes; clicked => { App.list-like(); } }
+                    HeaderButton { icon: App.pinned ? MaterialIcons.check : MaterialIcons.pin; action-label: App.pinned ? T.t("Открепить") : T.t("Закрепить"); clicked => { App.list-pin(); } }
+                    if !artist: HeaderButton {
+                        icon: MaterialIcons.more;
+                        action-label: T.t("Ещё");
+                        clicked => { App.open-list-menu(self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height); }
+                    }
+                    if likes: HeaderButton { icon: Icons.download-small; action-label: T.t("Скачать"); clicked => { App.list-download(); } }
+                }
+            }
+        }
+
+        if !album && !plain: Rectangle {
+            x: pad;
+            y: search-y;
+            width: parent.width - pad - 47px;
+            height: 34px;
+            border-radius: 17px;
+            border-width: 1px;
+            border-color: field.has-focus ? Theme.on-surface-variant : Theme.outline;
+            Icon { x: 12px; source: Icons.search; size: 24px; colorize: Theme.outline; }
+            if App.list-filter == "": Text {
+                x: 44px;
+                text: T.t("Поиск трека");
+                font-size: Theme.font-size-label-m;
+                font-weight: 500;
+                color: Theme.on-surface-variant;
+            }
+            field := Field {
+                x: 44px;
+                width: parent.width - 80px;
+                text <=> App.list-filter;
+                font-size: Theme.font-size-label-m;
+                font-weight: 500;
+                color: Theme.on-surface;
+                vertical-alignment: center;
+                edited => { App.filter-changed(self.text); }
+            }
+            property <bool> focused: field.has-focus;
+            changed focused => { root.filter-focused = self.focused; }
+            if App.list-filter != "": Icon {
+                x: parent.width - 32px;
+                source: MaterialIcons.close;
+                size: 20px;
+                colorize: Theme.on-surface-variant;
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        App.list-filter = "";
+                        App.filter-changed("");
+                    }
+                }
+            }
+        }
+
+        if nonmusic: HorizontalLayout {
+            x: pad;
+            y: tabs-y;
+            height: 40px;
+            spacing: 4px;
+            alignment: start;
+            for t[i] in App.list-tabs: Tab {
+                height: 40px;
+                text: t;
+                selected: App.list-tab == i;
+                clicked => { App.list-tab = i; }
+            }
+        }
+
+        about-box := VerticalLayout {
+            x: pad;
+            y: rows-y;
+            width: (parent.width - 2 * pad) * (root.width >= 824px ? 0.6 : 0.7);
+            height: about ? self.preferred-height : 0px;
+            visible: about;
+            padding-bottom: App.list-desc != "" || App.list-about.length > 0 ? 16px : 0px;
+            if App.list-desc != "": Text {
+                text: App.list-desc;
+                wrap: word-wrap;
+                font-size: Theme.font-size-label-m;
+                font-weight: 500;
+                color: Theme.on-surface;
+            }
+            for line in App.list-about: HorizontalLayout {
+                padding-top: 8px;
+                spacing: 4px;
+                alignment: start;
+                Text {
+                    text: line.title;
+                    font-size: Theme.font-size-label-m;
+                    font-weight: 500;
+                    color: Theme.on-surface-variant;
+                }
+                for name[k] in line.items: Text {
+                    text: name + (k < line.items.length - 1 ? "," : "");
+                    overflow: elide;
+                    font-size: Theme.font-size-label-m;
+                    font-weight: 500;
+                    color: Theme.on-surface;
+                    if line.ids[k] != "" && link-ta.has-hover: Rectangle {
+                        x: 0;
+                        y: (parent.height + parent.font-size) / 2 + 1px;
+                        width: parent.width - (k < line.items.length - 1 ? 4px : 0px);
+                        height: 1px;
+                        background: parent.color;
+                    }
+                    link-ta := TouchArea {
+                        enabled: line.ids[k] != "";
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { App.open-grid("label:" + line.ids[k], name); }
+                    }
+                }
+            }
+        }
+
+        if last-count > 0: Text {
+            x: pad + 2px;
+            y: last-rows-y - 16px - 26px;
+            height: 26px;
+            text: T.t("Последние выпуски");
+            vertical-alignment: center;
+            font-size: Theme.font-size-headline-m;
+            font-weight: 700;
+            color: Theme.on-surface;
+        }
+        for i in last-count: Rectangle {
+            property <string> track-id: App.tracks[i].id;
+            x: row-x;
+            y: last-rows-y + i * row-h;
+            width: parent.width - row-x - 33px;
+            height: row-h;
+            init => { App.request-cover(i); }
+            changed track-id => { App.request-cover(i); }
+            TrackRow {
+                width: parent.width;
+                hot: i == root.hovered-last;
+                item: App.tracks[i];
+                block: "list";
+                index: i;
+                open-card: true;
+                current: i == App.list-current;
+                play => { App.play-list(i); }
+                like => { App.like-track(i); }
+            }
+        }
+
+        if empty-tracks: Text {
+            x: row-x;
+            y: rows-y + 8px;
+            width: parent.width - self.x - 32px;
+            text: App.list-filter != "" ? T.t("По этому запросу треков нет") : T.t("Здесь пока нет треков");
+            font-size: Theme.font-size-label-l;
+            color: Theme.on-surface-variant;
+        }
+
+        if App.list-loading: Rectangle {
+            x: row-x;
+            y: rows-y;
+            width: parent.width - row-x - 33px;
+            height: 8 * row-h;
+            for i in 8: Shimmer {
+                x: 0;
+                y: i * row-h + 8px;
+                width: 40px;
+                height: 40px;
+                border-radius: Theme.radius-size-s;
+            }
+        }
+
+        for d in App.list-disks: Text {
+            visible: !about;
+            x: row-x + 8px;
+            y: rows-y + d.slot * row-h + row-h - 16px - Theme.font-line-height-label-m;
+            width: parent.width - row-x - 33px - 8px;
+            height: Theme.font-line-height-label-m;
+            text: d.text;
+            overflow: elide;
+            vertical-alignment: center;
+            font-size: Theme.font-size-label-m;
+            font-weight: 500;
+            color: Theme.on-surface;
+        }
+
+        for k in max(0, shown-rows): Rectangle {
+            property <int> idx: flick.first + k;
+            property <string> track-id: App.tracks[idx].id;
+            property <int> slot: idx + App.tracks[idx].shift;
+            x: row-x;
+            y: rows-y + slot * row-h;
+            width: parent.width - row-x - 33px;
+            height: row-h;
+            init => { App.request-cover(idx); }
+            changed idx => { App.request-cover(idx); }
+            changed track-id => { App.request-cover(idx); }
+            if !album || App.list-podcast: TrackRow {
+                width: parent.width;
+                hot: parent.slot == root.hovered-row;
+                item: App.tracks[idx];
+                block: "list";
+                index: idx;
+                open-card: App.list-podcast;
+                current: idx == App.list-current;
+                removable: own;
+                show-best: root.playlist;
+                play => { App.play-list(idx); }
+                like => { App.like-track(idx); }
+                remove => { App.list-remove-track(idx); }
+            }
+            if album && !App.list-podcast: AlbumTrackRow {
+                width: parent.width;
+                hot: parent.slot == root.hovered-row;
+                item: App.tracks[idx];
+                show-best: true;
+                current: idx == App.list-current;
+                pos: App.tracks[idx].num > 0 ? App.tracks[idx].num : idx + 1;
+                block: "list";
+                index: idx;
+                play => { App.play-list(idx); }
+                like => { App.like-track(idx); }
+            }
+        }
+
+        if album && App.list-label != "": HorizontalLayout {
+            x: pad;
+            width: self.preferred-width;
+            y: rows-y + (App.tracks.length + disk-rows) * row-h + 24px;
+            height: 21px;
+            spacing: 3px;
+            Text { text: T.t("Лейбл:"); font-size: Theme.font-size-label-s; color: Theme.on-surface-variant; vertical-alignment: center; }
+            Text {
+                text: App.list-label;
+                font-size: Theme.font-size-label-s;
+                font-weight: 500;
+                color: label-link.has-hover && label-link.enabled ? Theme.on-surface-variant : Theme.on-surface;
+                vertical-alignment: center;
+                label-link := TouchArea {
+                    enabled: App.list-label-id != "";
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { App.open-grid("label:" + App.list-label-id, App.list-label); }
+                }
+            }
+        }
+    }
+    ScrollBar {
+        content-y <=> flick.content-y;
+        content-height: flick.content-height;
+        field-focused: (!album && filter-focused) || title-field.has-focus || desc-field.has-focus;
+    }
+
+    function edit-title() {
+        title-field.text = App.list-title;
+        App.list-edit = 1;
+        title-field.focus();
+        title-field.select-all();
+    }
+
+    function edit-desc() {
+        if App.list-edit == 0 {
+            title-field.text = App.list-title;
+        }
+        desc-field.text = App.list-desc-raw;
+        App.list-edit = 2;
+        desc-field.focus();
+    }
+
+    changed has-title-focus => {
+        if !has-title-focus && App.list-edit == 1 {
+            App.list-edit = 0;
+            App.list-save-title(title-field.text);
+        }
+    }
+    property <bool> has-title-focus: title-field.has-focus;
+    property <int> edit-request: App.list-edit-request;
+    changed edit-request => {
+        if edit-request == 1 {
+            edit-title();
+        } else if edit-request == 2 {
+            edit-desc();
+        }
+        App.list-edit-request = 0;
+    }
+}
+
+export component ListPage inherits Rectangle {
+    background: Theme.surface-container-low;
+    border-radius: Theme.radius-size-xxl;
+    clip: true;
+    content := ListContent { }
+    Rectangle {
+        y: 0;
+        height: 58px;
+        background: content.plain ? Theme.surface-container-low
+            : Theme.surface-container-low.with-alpha(clamp(content.scroll-offset / 18px, 0, 1));
+        TouchArea { }
+        nav := NavArrows { x: 25px; y: 13px; }
+        if content.plain: Text {
+            x: nav.x + nav.preferred-width + 16px;
+            width: max(0px, parent.width - self.x - 25px);
+            text: App.list-title;
+            overflow: elide;
+            font-size: 32px;
+            font-weight: 700;
+            color: Theme.on-surface;
+        }
+    }
+}

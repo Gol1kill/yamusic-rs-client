@@ -1,0 +1,86 @@
+export global Theme {
+    in-out property <bool> dark: true;
+
+    in property <color> accent: #9c75c4;
+    in property <string> accent-hex;
+    in property <image> accent-logo;
+    out property <image> logo: personalized && accent-logo.width > 0
+        ? accent-logo : @image-url("../icons/app.svg");
+    out property <bool> personalized: accent-hex != "";
+
+    private property <color> light-accent: accent.mix(#101010, 0.39);
+    private property <color> dark-accent: accent.mix(#ffffff, 0.42);
+    out property <color> primary: personalized ? (dark ? dark-accent : light-accent) : (dark ? #d6bcff : #684b91);
+    out property <color> on-primary: personalized ? (dark ? #171717 : white) : (dark ? #3b245f : #ffffff);
+    out property <color> primary-container: personalized
+        ? (dark ? accent.mix(#242424, 0.30) : accent.mix(white, 0.20))
+        : (dark ? #513876 : #eddcff);
+    out property <color> on-primary-container: personalized ? on-surface : (dark ? #eddcff : #30164f);
+    out property <color> secondary-container: personalized
+        ? (dark ? accent.mix(#292929, 0.20) : accent.mix(#f8f8f8, 0.17))
+        : (dark ? #483e58 : #e9ddf8);
+    out property <color> on-secondary-container: personalized ? on-surface : (dark ? #e9ddf8 : #241a33);
+    out property <color> tertiary-container: personalized
+        ? accent.mix(dark ? #2a2a2a : #eeeeee, dark ? 0.24 : 0.31)
+        : (dark ? #633751 : #ffd8ec);
+    out property <color> on-tertiary-container: personalized ? on-surface : (dark ? #ffd8ec : #371329);
+
+    out property <color> surface: personalized ? accent.mix(dark ? #141414 : #ffffff, 0.045) : (dark ? #16131b : #fdf7ff);
+    out property <color> surface-container-low: personalized ? accent.mix(dark ? #1b1b1b : #f8f8f8, 0.07) : (dark ? #1e1a24 : #f7f0fb);
+    out property <color> surface-container: personalized ? accent.mix(dark ? #222222 : #f1f1f1, 0.09) : (dark ? #241f2a : #f0e9f5);
+    out property <color> surface-container-high: personalized ? accent.mix(dark ? #292929 : #eaeaea, 0.12) : (dark ? #2e2935 : #e9e2ef);
+    out property <color> surface-container-highest: personalized ? accent.mix(dark ? #333333 : #e3e3e3, 0.15) : (dark ? #393340 : #e2dbe9);
+    out property <color> on-surface: personalized ? accent.mix(dark ? #f5f5f5 : #171717, 0.06) : (dark ? #eae1ef : #201a26);
+    out property <color> on-surface-variant: personalized ? accent.mix(dark ? #cecece : #444444, 0.12) : (dark ? #cec2d4 : #4b4254);
+    out property <color> outline: personalized ? accent.mix(dark ? #999999 : #686868, 0.15) : (dark ? #998da2 : #7c7185);
+    out property <color> outline-variant: personalized ? accent.mix(dark ? #4d4d4d : #d1d1d1, 0.14) : (dark ? #4d4355 : #d1c5d8);
+    out property <color> inverse-surface: personalized ? accent.mix(dark ? #efefef : #303030, 0.08) : (dark ? #eae1ef : #352e3c);
+    out property <color> inverse-on-surface: personalized ? accent.mix(dark ? #303030 : #f4f4f4, 0.08) : (dark ? #352e3c : #f6edf9);
+    out property <color> inverse-primary: personalized ? (dark ? light-accent : dark-accent) : (dark ? #684b91 : #d6bcff);
+    out property <color> error: dark ? #ffb4ab : #ba1a1a;
+    out property <color> success: dark ? #a3d397 : #366a2e;
+
+    out property <color> hover-layer: on-surface.with-alpha(0.08);
+    out property <color> pressed-layer: on-surface.with-alpha(0.12);
+    out property <color> disabled-container: on-surface.with-alpha(0.12);
+    out property <color> disabled-ink: on-surface.with-alpha(0.38);
+    out property <color> state-hover: on-surface.mix(surface-container-highest, 0.08);
+    out property <color> state-pressed: on-surface.mix(surface-container-highest, 0.12);
+    out property <color> primary-hover: on-primary.mix(primary, 0.08);
+    out property <color> primary-pressed: on-primary.mix(primary, 0.12);
+    out property <color> scrim: #00000066;
+    out property <color> media-scrim: #00000099;
+    out property <brush> shimmer: @linear-gradient(90deg, surface-container 0%, surface-container-high 50%, surface-container 100%);
+
+    out property <length> font-line-height-headline-xs: 22px;
+    out property <length> font-line-height-label-l: 24px;
+    out property <length> font-line-height-label-m: 20px;
+    out property <length> font-size-headline-m: 24px;
+    out property <length> font-size-headline-s: 22px;
+    out property <length> font-size-headline-xl: 32px;
+    out property <length> font-size-headline-xs: 22px;
+    out property <length> font-size-headline-xxl: 48px;
+    out property <length> font-size-label-l: 16px;
+    out property <length> font-size-label-m: 14px;
+    out property <length> font-size-label-s: 13px;
+    out property <length> font-size-label-xs: 12px;
+    out property <length> icon-size-xs: 24px;
+    out property <length> icon-size-xxs: 20px;
+    out property <length> radius-size-l: 12px;
+    out property <length> radius-size-m: 8px;
+    out property <length> radius-size-s: 6px;
+    out property <length> radius-size-xl: 16px;
+    out property <length> radius-size-xs: 4px;
+    out property <length> radius-size-xxl: 24px;
+    out property <length> spacer-size-l: 16px;
+    out property <length> spacer-size-m: 12px;
+    out property <length> spacer-size-s: 10px;
+    out property <length> spacer-size-xl: 20px;
+    out property <length> spacer-size-xs: 8px;
+    out property <length> spacer-size-xxl: 24px;
+    out property <length> spacer-size-xxs: 6px;
+    out property <length> spacer-size-xxxl: 32px;
+    out property <length> spacer-size-xxxs: 4px;
+    out property <length> spacer-size-xxxxl: 40px;
+    out property <duration> duration-transition: 150ms;
+}
