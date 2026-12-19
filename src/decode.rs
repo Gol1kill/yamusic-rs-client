@@ -87,6 +87,11 @@ impl Decoded {
         Ok(d)
     }
 
+    pub(crate) fn with_duration_hint(mut self, duration: Option<Duration>) -> Self {
+        self.total = self.total.filter(|d| !d.is_zero()).or(duration);
+        self
+    }
+
     fn decode_next(&mut self) -> bool {
         let mut errors = 0;
         loop {

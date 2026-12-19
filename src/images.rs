@@ -10,21 +10,22 @@ use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
-const BUDGET: [usize; 2] = [16 << 20, 8 << 20];
+const BUDGET: [usize; 2] = [32 << 20, 12 << 20];
 const DISK_BUCKETS: u8 = 32;
 const DISK_BYTES_PER_BUCKET: u64 = 4 << 20;
 const DISK_FILES_PER_BUCKET: usize = 128;
-const WORKERS: usize = 4;
+const WORKERS: usize = 6;
 const QUEUED: usize = 128;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Ask {
     Playback,
+    Viewport,
+    Shown,
     Never,
     Page,
-    Shown,
     Warm,
 }
 
@@ -50,6 +51,7 @@ struct Inner {
     bytes: usize,
     tick: u64,
     waiting: HashMap<String, Vec<Waiter>>,
+    failed: HashMap<String, Instant>,
 }
 
 #[derive(Clone)]
@@ -110,7 +112,13 @@ fn store_cover(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let dir = path.parent().expect("cover cache directory");
     fs::create_dir_all(dir)?;
     let lock = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(dir.join(".lock"))?;
-    lock.lock()?;
+    // A competing writer can populate this optional cache. Never occupy a
+    // cover worker waiting for another process to release its bucket.
+    match lock.try_lock() {
+        Ok(()) => {}
+        Err(std::fs::TryLockError::WouldBlock) => return Ok(()),
+        Err(std::fs::TryLockError::Error(e)) => return Err(e),
+    }
     let mut entries = Vec::new();
     let mut total = bytes.len() as u64;
     for entry in fs::read_dir(dir)?.filter_map(Result::ok) {
@@ -179,9 +187,10 @@ fn worker(http: Client, queue: Queue, dir: PathBuf) {
             while q.is_empty() {
                 q = cv.wait(q).unwrap();
             }
-            let next = q.iter().rposition(|entry| entry.priority == Ask::Playback)
-                .or_else(|| q.iter().rposition(|entry| entry.priority != Ask::Warm))
-                .unwrap_or(q.len() - 1);
+            // The currently visible screen wins over off-screen rows and warmup.
+            // Newer pages win ties, so a quick navigation never drains the old page first.
+            let next = q.iter().enumerate().rev().min_by_key(|(_, entry)| entry.priority)
+                .map(|(i, _)| i).expect("non-empty image queue");
             let entry = q.remove(next);
             (entry.key, entry.size)
         };
@@ -199,7 +208,7 @@ fn worker(http: Client, queue: Queue, dir: PathBuf) {
 
 impl Images {
     pub fn new(lite: bool) -> Images {
-        let http = crate::client::media_client().timeout(Duration::from_secs(30)).build().expect("http client");
+        let http = crate::client::media_client().timeout(Duration::from_secs(12)).build().expect("http client");
         let queue: Queue = Default::default();
         let dir = crate::config::cache_dir().join("covers-v1");
         for i in 0..WORKERS {
@@ -242,8 +251,26 @@ impl Images {
         })
     }
 
-    pub fn warm(&self, url: &str, px: u32, finished: impl FnOnce() + 'static) {
-        self.request(url, px, Ask::Warm, |_| finished());
+    pub fn warm(&self, url: &str, px: u32) {
+        self.request(url, px, Ask::Warm, |_| {});
+    }
+
+    /// Count only uncached images for this viewport. Joining the existing
+    /// request promotes it in the queue, without issuing another download.
+    pub fn prepare(&self, covers: Vec<(String, u32)>) -> Rc<Cell<usize>> {
+        let left = Rc::new(Cell::new(0usize));
+        let mut seen = std::collections::HashSet::new();
+        for (url, size) in covers.into_iter().rev() {
+            if !seen.insert((url.clone(), size)) || self.cached(&url, size).is_some() { continue; }
+            let pending = left.clone();
+            pending.set(pending.get() + 1);
+            self.request(&url, size, Ask::Viewport, move |_| pending.set(pending.get().saturating_sub(1)));
+        }
+        left
+    }
+
+    pub fn retry_failed(&self) {
+        self.inner.borrow_mut().failed.clear();
     }
 
     pub fn warm_budget(&self) -> usize {
@@ -267,7 +294,14 @@ impl Images {
             f(Some(&image));
             return;
         }
+        if inner.failed.get(url).is_some_and(|at| at.elapsed() < Duration::from_secs(8)) {
+            drop(inner);
+            f(None);
+            return;
+        }
+        inner.failed.remove(url);
         let first = !inner.waiting.contains_key(url);
+        if !first && ask == Ask::Warm { return; }
         inner.waiting.entry(url.to_string()).or_default().push(Box::new(f));
         drop(inner);
         let (lock, cv) = &*self.queue;
@@ -280,9 +314,12 @@ impl Images {
             return;
         }
         q.push(QueuedCover { key: url.to_string(), size: px, priority: ask, warming: ask == Ask::Warm });
-        let is_evictable = |entry: &QueuedCover| entry.priority == Ask::Shown && !entry.warming;
+        let is_evictable = |entry: &QueuedCover| matches!(entry.priority, Ask::Shown | Ask::Page) && !entry.warming;
         let full = q.iter().filter(|entry| is_evictable(entry)).count() > QUEUED;
-        let old = if full { q.iter().position(is_evictable).map(|i| q.remove(i).key) } else { None };
+        let old = if full {
+            q.iter().position(|entry| entry.priority == Ask::Page && !entry.warming)
+                .or_else(|| q.iter().position(is_evictable)).map(|i| q.remove(i).key)
+        } else { None };
         drop(q);
         cv.notify_one();
         if let Some(old) = old {
@@ -340,6 +377,7 @@ impl Images {
     pub fn clear(&self) {
         let mut inner = self.inner.borrow_mut();
         inner.cache.clear();
+        inner.failed.clear();
         inner.bytes = 0;
     }
 
@@ -360,6 +398,10 @@ impl Images {
     fn done(&self, url: String, buf: Option<SharedPixelBuffer<Rgba8Pixel>>) {
         let mut inner = self.inner.borrow_mut();
         let waiters = inner.waiting.remove(&url).unwrap_or_default();
+        if buf.is_none() {
+            if inner.failed.len() >= 256 { inner.failed.clear(); }
+            inner.failed.insert(url.clone(), Instant::now());
+        }
         let image = buf.map(|buf| {
             let bytes = buf.as_bytes().len();
             let image = Image::from_rgba8(buf);
@@ -380,6 +422,86 @@ impl Images {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn offline_images() -> Images {
+        Images {
+            inner: Default::default(), queue: Default::default(),
+            lite: Default::default(), screen: Default::default(),
+        }
+    }
+
+    #[test]
+    fn viewport_joins_warmup_and_finishes_on_both_success_and_failure() {
+        let images = offline_images();
+        images.warm("a", 32);
+        let batch = images.prepare(vec![("a".into(), 32), ("a".into(), 32), ("b".into(), 48)]);
+        let other = images.prepare(vec![("b".into(), 48), ("".into(), 32)]);
+        assert_eq!(batch.get(), 2);
+        assert_eq!(other.get(), 1);
+        images.cancel_warm();
+        images.cancel_pending();
+        {
+            let queue = images.queue.0.lock().unwrap();
+            assert_eq!(queue.len(), 2);
+            assert!(queue.iter().all(|e| e.priority == Ask::Viewport));
+        }
+        images.done("a#32".into(), Some(SharedPixelBuffer::new(1, 1)));
+        assert_eq!(batch.get(), 1);
+        assert_eq!(images.prepare(vec![("a".into(), 32)]).get(), 0);
+        images.done("b#48".into(), None);
+        assert_eq!(batch.get(), 0);
+        assert_eq!(other.get(), 0);
+        assert!(images.inner.borrow().waiting.is_empty());
+    }
+
+    #[test]
+    fn retry_bypasses_the_negative_cache_for_a_missing_cover() {
+        let images = offline_images();
+        let request = || images.prepare(vec![("a".into(), 32)]);
+        let batch = request();
+        assert_eq!(batch.get(), 1);
+        images.done("a#32".into(), None);
+        assert_eq!(batch.get(), 0);
+        assert_eq!(request().get(), 0);
+        images.retry_failed();
+        assert_eq!(request().get(), 1);
+    }
+
+    #[test]
+    fn playback_promotes_a_visible_request_without_duplicating_it() {
+        let images = offline_images();
+        images.warm("next", 400);
+        let pending = images.prepare(vec![("next".into(), 400)]);
+        let result = Rc::new(Cell::new(false));
+        let shown = result.clone();
+        images.get_result("next", 400, move |image| shown.set(image.is_some()));
+        {
+            let queue = images.queue.0.lock().unwrap();
+            assert_eq!(queue.len(), 1);
+            assert!(queue[0].priority == Ask::Playback);
+        }
+        images.done("next#400".into(), Some(SharedPixelBuffer::new(1, 1)));
+        assert!(result.get());
+        assert_eq!(pending.get(), 0);
+    }
+
+    #[test]
+    fn busy_cache_bucket_does_not_block_the_image_worker() {
+        let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos();
+        let dir = std::env::temp_dir().join(format!("yamusic-busy-{}-{stamp}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cover.img");
+        let lock = fs::File::create(dir.join(".lock")).unwrap();
+        lock.lock().unwrap();
+        store_cover(&path, b"example").unwrap();
+        assert!(!path.exists());
+        drop(lock);
+        store_cover(&path, b"example").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"example");
+        fs::remove_file(path).unwrap();
+        fs::remove_file(dir.join(".lock")).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     fn reuse_downloaded_cover_offline_at_another_size() {

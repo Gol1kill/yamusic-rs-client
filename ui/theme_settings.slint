@@ -3,6 +3,24 @@ import { App, T } from "state.slint";
 import { Theme } from "theme.slint";
 import { ButtonArea, Field, Icon, MaterialIcons, PillButton } from "widgets.slint";
 
+export component ModeChoice inherits Rectangle {
+    in property <string> mode;
+    in property <string> label;
+    in property <image> icon;
+    private property <bool> selected: App.theme-mode == mode;
+    width: 44px;
+    height: 36px;
+    border-radius: self.height / 2;
+    border-width: area.focused ? 2px : 0px;
+    border-color: Theme.primary;
+    background: selected ? Theme.secondary-container : area.pressed ? Theme.pressed-layer : area.has-hover ? Theme.hover-layer : transparent;
+    Icon { size: 20px; source: root.icon; colorize: root.selected ? Theme.on-secondary-container : Theme.on-surface-variant; }
+    area := ButtonArea {
+        label: root.label;
+        clicked => { App.account-action("theme:" + root.mode); }
+    }
+}
+
 component AccentSwatch inherits Rectangle {
     in property <string> name;
     in property <color> sample;
@@ -92,11 +110,28 @@ export component ColorSettings inherits Rectangle {
         width: parent.width - 36px;
         height: self.preferred-height;
         spacing: 12px;
-        Text {
-            text: T.t("Цвет оформления");
-            font-size: Theme.font-size-headline-xs;
-            font-weight: 650;
-            color: Theme.on-surface;
+        HorizontalLayout {
+            height: 44px;
+            spacing: 12px;
+            Text {
+                text: T.t("Оформление");
+                font-size: Theme.font-size-headline-xs;
+                font-weight: 650;
+                vertical-alignment: center;
+                color: Theme.on-surface;
+            }
+            Rectangle {
+                width: 140px;
+                border-radius: 22px;
+                background: Theme.surface-container-high;
+                HorizontalLayout {
+                    width: 132px;
+                    height: 36px;
+                    ModeChoice { label: T.t("Светлая тема"); icon: MaterialIcons.light-mode; mode: "light"; }
+                    ModeChoice { label: T.t("Как в системе"); icon: MaterialIcons.system-theme; mode: "system"; }
+                    ModeChoice { label: T.t("Тёмная тема"); icon: MaterialIcons.dark-mode; mode: "dark"; }
+                }
+            }
         }
         swatches := Rectangle {
             property <int> columns: max(1, min(6, floor(self.width / 80px)));

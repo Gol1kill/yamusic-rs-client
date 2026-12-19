@@ -1,6 +1,6 @@
 
 import { Theme } from "theme.slint";
-import { Icons, MaterialIcons, Icon, Cover, MaterialSwitch, ButtonArea, SoftPanel } from "widgets.slint";
+import { MaterialIcons, Icon, Cover, MaterialSwitch, ButtonArea, SoftPanel } from "widgets.slint";
 import { T, App, MenuEntry } from "state.slint";
 
 export component VolumePopup inherits Rectangle {
@@ -112,7 +112,7 @@ export component MenuRow inherits Rectangle {
     }
     if submenu: Icon {
         x: parent.width - 32px;
-        source: Icons.arrow-right-small;
+        source: MaterialIcons.chevron-right;
         size: 20px;
         colorize: ink;
     }
@@ -214,7 +214,7 @@ export component TrackMenu inherits Rectangle {
             y: 8px;
             width: parent.width - 16px;
             text: T.t("Скопировать ссылку");
-            icon: Icons.m-link;
+            icon: MaterialIcons.link;
             clicked => { root.pick(root.sid + "-link"); }
         }
         if share: MenuRow {
@@ -222,7 +222,7 @@ export component TrackMenu inherits Rectangle {
             y: 44px;
             width: parent.width - 16px;
             text: T.t("HTML-код");
-            icon: Icons.m-code;
+            icon: MaterialIcons.code;
             clicked => { root.pick(root.sid + "-html"); }
         }
         if artists: Flickable {
@@ -365,7 +365,8 @@ component QualityItem inherits Rectangle {
 
 component SoundSettingsContent inherits Rectangle {
     width: 430px;
-    height: 353px + eq-block.height;
+    property <length> eq-top: App.guest ? 156px : 297px;
+    height: eq-top + 56px + eq-block.height;
     property <bool> presets-open;
     in property <length> visible-top;
     in property <length> visible-height;
@@ -393,7 +394,7 @@ component SoundSettingsContent inherits Rectangle {
         }
     }
 
-    QualityItem {
+    if !App.guest: QualityItem {
         x: 1px;
         y: 69px;
         width: 428px;
@@ -403,7 +404,7 @@ component SoundSettingsContent inherits Rectangle {
         selected: App.quality == 0;
         clicked => { App.set-quality(0); }
     }
-    QualityItem {
+    if !App.guest: QualityItem {
         x: 1px;
         y: 151px;
         width: 428px;
@@ -413,7 +414,7 @@ component SoundSettingsContent inherits Rectangle {
         selected: App.quality == 1;
         clicked => { App.set-quality(1); }
     }
-    QualityItem {
+    if !App.guest: QualityItem {
         x: 1px;
         y: 215px;
         width: 428px;
@@ -424,9 +425,31 @@ component SoundSettingsContent inherits Rectangle {
         clicked => { App.set-quality(2); }
     }
 
+    if App.guest: Rectangle {
+        x: 21px;
+        y: 66px;
+        width: parent.width - 42px;
+        height: 76px;
+        border-radius: Theme.radius-size-l;
+        background: Theme.secondary-container;
+        Icon {
+            x: 16px;
+            size: 24px;
+            source: MaterialIcons.sound-settings;
+            colorize: Theme.on-secondary-container;
+        }
+        Text {
+            x: 52px;
+            width: parent.width - self.x - 12px;
+            text: T.t("В гостевом режиме качество фрагментов задаёт сервис. Для выбора качества войдите в Яндекс ID.");
+            font-size: Theme.font-size-label-m;
+            color: Theme.on-secondary-container;
+            wrap: word-wrap;
+        }
+    }
     Text {
         x: 25px;
-        y: 303px;
+        y: root.eq-top + 6px;
         text: T.t("Эквалайзер");
         font-size: Theme.font-size-label-l;
         font-weight: 500;
@@ -434,7 +457,7 @@ component SoundSettingsContent inherits Rectangle {
     }
     MaterialSwitch {
         x: 352px;
-        y: 297px;
+        y: root.eq-top;
         on: App.eq-on;
         border-width: action.focused ? 2px : self.on ? 0px : 2px;
         border-color: action.focused && self.on ? Theme.on-primary : action.focused ? Theme.primary : Theme.outline;
@@ -448,7 +471,7 @@ component SoundSettingsContent inherits Rectangle {
     }
 
     eq-block := Rectangle {
-        y: 325px;
+        y: root.eq-top + 28px;
         height: App.eq-on ? 259px : 0;
         clip: true;
         opacity: App.eq-on ? 1 : 0;
@@ -507,7 +530,7 @@ component SoundSettingsContent inherits Rectangle {
             }
             Icon {
                 x: parent.width - 40px;
-                source: Icons.arrow-down;
+                source: MaterialIcons.down;
                 size: 20px;
                 colorize: App.eq-on ? Theme.on-surface : Theme.disabled-ink;
             }

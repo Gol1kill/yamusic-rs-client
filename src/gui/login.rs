@@ -11,14 +11,21 @@ pub(super) const DEVICE_VERIFICATION_URL: &str = "https://oauth.yandex.ru/device
 const CALLBACK_PORT: u16 = 49173;
 const CALLBACK_PATH: &str = "/oauth/callback";
 
-pub(super) fn account_client() -> Option<String> {
-    std::env::var("YAMUSIC_ACCOUNT_OAUTH_CLIENT_ID").ok()
-        .or_else(|| option_env!("YAMUSIC_ACCOUNT_OAUTH_CLIENT_ID").map(String::from)).filter(|id| {
-        id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()) && Some(id.as_str()) != option_env!("YAMUSIC_OAUTH_CLIENT_ID")
-    })
+pub(super) const REDIRECT_URI: &str = "http://127.0.0.1:49173/oauth/callback";
+
+pub(super) fn public_client(input: &str) -> Option<String> {
+    let id = input.trim();
+    let device_id = option_env!("YAMUSIC_OAUTH_CLIENT_ID").unwrap_or_default();
+    (id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()) && !id.eq_ignore_ascii_case(device_id))
+        .then(|| id.to_ascii_lowercase())
 }
 
-pub(super) fn authorize_account(client_id: &str) -> Result<crate::auth::Token, String> {
+pub(super) fn account_client() -> Option<String> {
+    std::env::var("YAMUSIC_ACCOUNT_OAUTH_CLIENT_ID").ok().as_deref().and_then(public_client)
+        .or_else(|| option_env!("YAMUSIC_ACCOUNT_OAUTH_CLIENT_ID").and_then(public_client))
+}
+
+pub(super) fn authorize_account(client_id: &str, cancel: &std::sync::atomic::AtomicBool) -> Result<crate::auth::Token, String> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, CALLBACK_PORT))
         .map_err(|e| format!("Не удалось открыть локальный адрес входа: {e}"))?;
     listener.set_nonblocking(true).map_err(|e| format!("Не удалось подготовить вход: {e}"))?;
@@ -30,6 +37,9 @@ pub(super) fn authorize_account(client_id: &str) -> Result<crate::auth::Token, S
 
     let deadline = Instant::now() + Duration::from_secs(180);
     while Instant::now() < deadline {
+        if cancel.load(std::sync::atomic::Ordering::Acquire) {
+            return Err("Вход отменён".into());
+        }
         match listener.accept() {
             Ok((mut stream, _)) => {
                 let result = read_callback(&mut stream, &state);
@@ -57,10 +67,9 @@ pub(super) fn authorize_account(client_id: &str) -> Result<crate::auth::Token, S
 
 fn authorization_url(client_id: &str, state: &str, verifier: &str) -> Result<Url, String> {
     let mut url = Url::parse(&format!("{}/authorize", crate::client::OAUTH_BASE)).map_err(|e| e.to_string())?;
-    let redirect = format!("http://127.0.0.1:{CALLBACK_PORT}{CALLBACK_PATH}");
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier));
     url.query_pairs_mut().extend_pairs([
-        ("response_type", "code"), ("client_id", client_id), ("redirect_uri", redirect.as_str()),
+        ("response_type", "code"), ("client_id", client_id), ("redirect_uri", REDIRECT_URI),
         ("scope", crate::auth::SCOPE), ("state", state), ("code_challenge", challenge.as_str()),
         ("code_challenge_method", "S256"), ("force_confirm", "yes"),
     ]);
@@ -95,7 +104,9 @@ fn callback_code(request: &str, state: &str) -> Option<Result<String, String>> {
         let value = values.next().filter(|v| !v.is_empty())?;
         values.next().is_none().then_some(value)
     };
-    if one("state")? != state { return None; }
+    if one("state")? != state || query.iter().filter(|(k, _)| k == "code" || k == "error").count() != 1 {
+        return None;
+    }
     if let Some(error) = one("error") {
         let message = match error {
             "access_denied" => "Вход отменён в Яндекс ID",
@@ -128,6 +139,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn setup_accepts_only_public_client_ids() {
+        let expected = "0123456789abcdef0123456789abcdef";
+        assert_eq!(public_client(&format!("  {} ", expected.to_uppercase())).as_deref(), Some(expected));
+        for value in ["", "not-an-id", "https://example.org", "0123456789abcdef0123456789abcdeg", "0123456789abcdef0123456789abcdef0"] {
+            assert_eq!(public_client(value), None);
+        }
+        assert_eq!(REDIRECT_URI, format!("http://127.0.0.1:{CALLBACK_PORT}{CALLBACK_PATH}"));
+    }
+
+    #[test]
     fn account_authorization_uses_pkce_without_device_parameters() {
         let url = authorization_url("client", "session", "verifier").unwrap();
         let query: std::collections::HashMap<_, _> = url.query_pairs().collect();
@@ -147,6 +168,10 @@ mod tests {
         assert_eq!(callback_code(request, "session"), Some(Ok("example".into())));
         assert_eq!(callback_code(request, "another-session"), None);
         assert_eq!(callback_code("GET /oauth/callback?code=example&state=session&state=other HTTP/1.1", "session"), None);
+        for args in ["code=a&error=b", "code=a&code=b", "error=a&error=b&code=c", "code="] {
+            let ambig = format!("GET /oauth/callback?state=session&{args} HTTP/1.1");
+            assert_eq!(callback_code(&ambig, "session"), None);
+        }
         assert_eq!(callback_code("GET /other?code=example&state=session HTTP/1.1", "session"), None);
         assert!(callback_code("GET /oauth/callback?error=access_denied&state=session HTTP/1.1", "session").unwrap().is_err());
     }

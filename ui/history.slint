@@ -1,6 +1,6 @@
 
 import { Theme } from "theme.slint";
-import { Icons, MaterialIcons, Icon, Cover, Pic, Shimmer, NavCircle, ScrollBar } from "widgets.slint";
+import { MaterialIcons, Icon, Cover, Pic, Shimmer, NavCircle, ScrollBar } from "widgets.slint";
 import { T, App, HistRow } from "state.slint";
 import { TrackRow, AlbumTrackRow } from "rows.slint";
 import { CarouselArrow } from "shelf.slint";
@@ -62,7 +62,7 @@ component GroupHeader inherits Rectangle {
     if hr.arrow: Icon {
         x: title.x + title.preferred-width + 4px;
         y: root.cy + 7px;
-        source: Icons.arrow-right;
+        source: MaterialIcons.chevron-right;
         size: 24px;
         colorize: Theme.on-surface-variant;
     }
@@ -198,12 +198,12 @@ export component HistoryPage inherits Rectangle {
         y: 75px;
         spacing: 10px;
         CarouselArrow {
-            icon: Icons.arrow-left-small;
+            icon: MaterialIcons.chevron-left;
             enabled: tabs.content-x < 0;
             clicked => { tabs.content-x = min(0px, tabs.content-x + tabs.width * 0.8); }
         }
         CarouselArrow {
-            icon: Icons.arrow-right-small;
+            icon: MaterialIcons.chevron-right;
             enabled: tabs.content-x > tabs.width - tabs.content-width;
             clicked => { tabs.content-x = max(tabs.width - tabs.content-width, tabs.content-x - tabs.width * 0.8); }
         }

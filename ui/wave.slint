@@ -1,6 +1,6 @@
 
 import { Theme } from "theme.slint";
-import { Icons, MaterialIcons, Icon, BarButton, Cover, ScrollBar, ArtistLinks, PillButton, ButtonArea, TextTooltip, SoftPanel } from "widgets.slint";
+import { MaterialIcons, Icon, BarButton, Cover, ScrollBar, ArtistLinks, PillButton, ButtonArea, TextTooltip, SoftPanel } from "widgets.slint";
 import { T, App, WheelEntry, WaveOption } from "state.slint";
 
 component WaveStation inherits Rectangle {
@@ -108,18 +108,18 @@ component VibeMenu inherits SoftPanel {
         padding-right: Theme.spacer-size-xs;
         VibeMenuItem {
             text: App.wave-pinned ? T.t("Открепить") : T.t("Закрепить");
-            icon: App.wave-pinned ? Icons.m-unpin : Icons.m-pin;
+            icon: App.wave-pinned ? MaterialIcons.pin : MaterialIcons.pin-outline;
             clicked => { App.wave-menu-action("pin"); }
         }
         VibeMenuItem {
             text: T.t("Нравится");
-            icon: App.wave-liked ? Icons.m-liked : Icons.m-like;
+            icon: App.wave-liked ? MaterialIcons.liked : MaterialIcons.like;
             active: App.wave-liked;
             clicked => { App.wave-menu-action("like"); }
         }
         if App.wave-share: VibeMenuItem {
             text: T.t("Поделиться");
-            icon: Icons.m-share;
+            icon: MaterialIcons.share;
             clicked => { App.wave-menu-action("share"); }
         }
     }
@@ -244,7 +244,7 @@ export component WaveTune inherits Rectangle {
     property <length> option-height: 40px;
     property <length> option-gap: 6px;
     width: 448px;
-    height: min(self.header-height + body.preferred-height + 8px, self.limit);
+    height: App.wave-settings.length == 0 ? self.limit : min(self.header-height + body.preferred-height + 8px, self.limit);
     clip: true;
     border-radius: 28px;
     background: Theme.surface-container-high;
@@ -315,6 +315,26 @@ export component WaveTune inherits Rectangle {
             padding-top: 12px;
             padding-bottom: 8px;
             spacing: 12px;
+            if App.wave-settings.length == 0: VerticalLayout {
+                height: root.limit - root.header-height - 32px;
+                alignment: center;
+                spacing: 16px;
+                Text {
+                    text: App.wave-settings-failed ? T.t("Не удалось загрузить настройки") : T.t("Получаем настройки…");
+                    color: Theme.on-surface-variant;
+                    horizontal-alignment: center;
+                    font-size: Theme.font-size-label-l;
+                }
+                if App.wave-settings-failed: HorizontalLayout {
+                    alignment: center;
+                    PillButton {
+                        text: T.t("Повторить");
+                        icon: MaterialIcons.retry;
+                        has-icon: true;
+                        clicked => { App.retry-wave-settings(); }
+                    }
+                }
+            }
             for group[g] in App.wave-settings: Rectangle {
                 property <length> inset: 12px;
                 cache-rendering-hint: App.motion;

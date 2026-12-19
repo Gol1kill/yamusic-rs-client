@@ -7,7 +7,7 @@ component NavLink inherits Rectangle {
     in property <image> icon;
     in property <string> text;
     in property <Page> page;
-    property <bool> selected: App.page == page;
+    property <bool> selected: (App.page-pending ? App.next-page : App.page) == page;
     property <brush> ink: selected ? Theme.on-secondary-container : Theme.on-surface-variant;
     height: 44px;
     border-radius: 22px;
@@ -67,7 +67,7 @@ export component Navbar inherits Rectangle {
         width: 32px;
         height: 32px;
         source: Theme.logo;
-        ButtonArea { label: T.t("Моя волна"); clicked => { App.navigate(Page.wave); } }
+        ButtonArea { label: App.guest ? T.t("Чарт") : T.t("Моя волна"); clicked => { App.navigate(App.guest ? Page.chart : Page.wave); } }
     }
     if !c: Text {
         x: 54px;
@@ -96,12 +96,33 @@ export component Navbar inherits Rectangle {
         width: parent.width - 16px;
         height: self.preferred-height;
         spacing: 2px;
-        NavLink { icon: MaterialIcons.wave; text: T.t("Моя волна"); page: Page.wave; }
+        if App.guest: NavLink { icon: MaterialIcons.trends; text: T.t("Чарт"); page: Page.chart; }
+        if !App.guest: NavLink { icon: MaterialIcons.wave; text: T.t("Моя волна"); page: Page.wave; }
         NavLink { icon: MaterialIcons.search; text: T.t("Поиск"); page: Page.search; }
-        if !App.hide-nav-trends: NavLink { icon: MaterialIcons.trends; text: T.t("Для вас и Тренды"); page: Page.trends; }
-        if !App.hide-nav-concerts: NavLink { icon: MaterialIcons.concerts; text: T.t("Концерты"); page: Page.concerts; }
-        if !App.hide-nav-nonmusic: NavLink { icon: MaterialIcons.podcasts; text: T.t("Книги и подкасты"); page: Page.nonmusic; }
-        NavLink { icon: MaterialIcons.collection; text: T.t("Коллекция"); page: Page.collection; }
+        if !App.guest && !App.hide-nav-trends: NavLink { icon: MaterialIcons.trends; text: T.t("Для вас и Тренды"); page: Page.trends; }
+        if !App.guest && !App.hide-nav-concerts: NavLink { icon: MaterialIcons.concerts; text: T.t("Концерты"); page: Page.concerts; }
+        if !App.guest && !App.hide-nav-nonmusic: NavLink { icon: MaterialIcons.podcasts; text: T.t("Книги и подкасты"); page: Page.nonmusic; }
+        if !App.guest: NavLink { icon: MaterialIcons.collection; text: T.t("Коллекция"); page: Page.collection; }
+        if App.guest: NavLink { icon: MaterialIcons.settings; text: T.t("Настройки"); page: Page.settings; }
+    }
+    if App.guest && !c: VerticalLayout {
+        x: 20px;
+        y: nav-links.y + nav-links.height + 24px;
+        width: parent.width - 40px;
+        height: self.preferred-height;
+        spacing: 8px;
+        Text {
+            text: T.t("Гостевой режим");
+            font-size: Theme.font-size-label-m;
+            font-weight: 600;
+            color: Theme.primary;
+        }
+        Text {
+            text: T.t("Доступны фрагменты треков. Войдите для доступа к коллекции.");
+            font-size: Theme.font-size-label-s;
+            wrap: word-wrap;
+            color: Theme.on-surface-variant;
+        }
     }
     if App.pins.length > 0: Rectangle {
         x: 16px;
@@ -226,7 +247,7 @@ export component Navbar inherits Rectangle {
             alignment: center;
             spacing: 2px;
             Text {
-                text: App.login;
+                text: App.guest ? T.t("Войти в Яндекс ID") : App.login;
                 overflow: elide;
                 font-size: Theme.font-size-label-m;
                 font-weight: 600;
@@ -239,8 +260,10 @@ export component Navbar inherits Rectangle {
             }
         }
         account := ButtonArea {
-            label: App.login != "" ? App.login : T.t("Управление аккаунтом");
-            clicked => { App.account-open = !App.account-open; }
+            label: App.guest ? T.t("Войти в Яндекс ID") : App.login != "" ? App.login : T.t("Управление аккаунтом");
+            clicked => {
+                if App.guest { App.setting("logout"); } else { App.account-open = !App.account-open; }
+            }
         }
     }
 }

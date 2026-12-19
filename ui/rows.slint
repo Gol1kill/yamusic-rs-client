@@ -1,13 +1,13 @@
 
 import { Theme } from "theme.slint";
-import { Icons, MaterialIcons, Icon, Cover, ArtistLinks, ExplicitMark, ButtonArea } from "widgets.slint";
+import { MaterialIcons, Icon, Cover, ArtistLinks, ExplicitMark, ButtonArea } from "widgets.slint";
 import { T, App, TrackItem, ChartRow } from "state.slint";
 
 component Best inherits Rectangle {
     width: 40px;
     height: 40px;
     Icon {
-        source: Icons.best;
+        source: MaterialIcons.best;
         size: 16px;
         colorize: Theme.on-surface-variant;
     }
@@ -147,11 +147,12 @@ export component TrackRow inherits ButtonArea {
     if root.has-best-mark: Best { x: like.x - 40px; y: 8px; }
     like := Rectangle {
         x: parent.width - 111px;
+        visible: !App.guest;
         y: 8px;
         width: 40px;
         height: 40px;
         Icon {
-            source: App.track-liked(item.id, App.likes-revision) ? Icons.liked-small : Icons.like-small;
+            source: App.track-liked(item.id, App.likes-revision) ? MaterialIcons.liked : MaterialIcons.like;
             size: 20px;
             colorize: like-ta.focused ? Theme.primary : like-ta.has-hover ? Theme.on-surface : Theme.on-surface-variant;
             animate colorize { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
@@ -168,7 +169,7 @@ export component TrackRow inherits ButtonArea {
         height: 40px;
         Icon {
             visible: root.removable && (root.hot || root.keyboard-hot);
-            source: Icons.bucket-small;
+            source: MaterialIcons.delete;
             size: 20px;
             colorize: bucket-ta.focused ? Theme.primary : bucket-ta.has-hover ? Theme.on-surface : Theme.on-surface-variant;
             animate colorize { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
@@ -222,7 +223,7 @@ export component BlockHeader inherits Rectangle {
         x: title.preferred-width + 4px + (header-ta.has-hover ? Theme.spacer-size-xs : 0px);
         animate x { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
         y: 1px;
-        source: Icons.arrow-right;
+        source: MaterialIcons.chevron-right;
         size: 24px;
         colorize: Theme.on-surface-variant;
     }
@@ -275,7 +276,7 @@ export component ChartLine inherits Rectangle {
         x: 4px;
         y: 30px;
         size: 20px;
-        source: line.trend == 2 ? Icons.chart-up : line.trend == 3 ? Icons.chart-down : line.trend == 4 ? Icons.chart-new : Icons.chart-same;
+        source: line.trend == 2 ? MaterialIcons.chart-up : line.trend == 3 ? MaterialIcons.chart-down : line.trend == 4 ? MaterialIcons.chart-new : MaterialIcons.chart-same;
         colorize: line.trend == 2 ? Theme.success : line.trend == 3 ? Theme.error : line.trend == 4 ? Theme.primary : Theme.on-surface-variant;
     }
     TrackRow {
@@ -309,7 +310,7 @@ export component AlbumTrackRow inherits Rectangle {
     ta := ButtonArea { label: item.title; clicked => { root.play(); } }
     if hot || keyboard-hot || current: Icon {
         x: 8px;
-        source: current && App.playing ? Icons.pause-filled-xs : Icons.play-filled-xs;
+        source: current && App.playing ? MaterialIcons.pause : MaterialIcons.play;
         size: 28px;
         colorize: Theme.on-surface-variant;
     }
@@ -360,10 +361,11 @@ export component AlbumTrackRow inherits Rectangle {
     if root.has-best-mark: Best { x: parent.width - 151px; }
     Rectangle {
         x: parent.width - 111px;
+        visible: !App.guest;
         width: 40px;
         height: 40px;
         Icon {
-            source: App.track-liked(item.id, App.likes-revision) ? Icons.liked-small : Icons.like-small;
+            source: App.track-liked(item.id, App.likes-revision) ? MaterialIcons.liked : MaterialIcons.like;
             size: 20px;
             colorize: like-ta.focused ? Theme.primary : Theme.on-surface-variant;
         }

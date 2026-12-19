@@ -10,3 +10,5 @@ target/
 /config.json.bad
 /config.json.tmp
 /log.txt
+/HANDOFF.md
+/WINDOWS-REPORT.md

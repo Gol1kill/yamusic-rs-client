@@ -1,6 +1,6 @@
 
 import { Theme } from "theme.slint";
-import { Icons, MaterialIcons, Icon, Cover, Shimmer, NavArrows, Field, ArtistLinks, ScrollBar, ButtonArea } from "widgets.slint";
+import { MaterialIcons, Icon, Cover, Shimmer, NavArrows, Field, ArtistLinks, ScrollBar, ButtonArea } from "widgets.slint";
 import { T, App, TrackItem } from "state.slint";
 import { TrackRow, AlbumTrackRow, Tab } from "rows.slint";
 
@@ -173,7 +173,7 @@ component ListContent inherits TouchArea {
                 animate opacity { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
                 background: pencil-ta.has-hover ? Theme.state-hover : Theme.surface-container-highest;
                 animate background { duration: App.motion ? Theme.duration-transition : 0ms; }
-                Icon { source: Icons.pencil; size: 20px; colorize: Theme.on-surface; }
+                Icon { source: MaterialIcons.edit; size: 20px; colorize: Theme.on-surface; }
                 pencil-ta := TouchArea {
                     enabled: title-ta.has-hover;
                     mouse-cursor: MouseCursor.pointer;
@@ -362,15 +362,15 @@ component ListContent inherits TouchArea {
                     spacing: actions.gap;
                     width: self.preferred-width;
                     play-btn := HeaderButton { primary: true; icon: App.list-source && App.playing ? MaterialIcons.pause : MaterialIcons.play; text: T.t("Слушать"); clicked => { App.play-header(); } }
-                    if playlist: HeaderButton { icon: Icons.trailer-small; action-label: trailer-label.text; text: actions.compact ? "" : trailer-label.text; clicked => { App.list-trailer(); } }
-                    if album || playlist: HeaderButton { icon: App.list-liked ? MaterialIcons.liked : MaterialIcons.like; action-label: T.t("Нравится"); text: actions.compact-like ? "" : App.list-likes; clicked => { App.list-like(); } }
-                    HeaderButton { icon: App.pinned ? MaterialIcons.check : MaterialIcons.pin; action-label: App.pinned ? T.t("Открепить") : T.t("Закрепить"); clicked => { App.list-pin(); } }
+                    if playlist && !App.guest: HeaderButton { icon: MaterialIcons.trailer; action-label: trailer-label.text; text: actions.compact ? "" : trailer-label.text; clicked => { App.list-trailer(); } }
+                    if (album || playlist) && !App.guest: HeaderButton { icon: App.list-liked ? MaterialIcons.liked : MaterialIcons.like; action-label: T.t("Нравится"); text: actions.compact-like ? "" : App.list-likes; clicked => { App.list-like(); } }
+                    if !App.guest: HeaderButton { icon: App.pinned ? MaterialIcons.check : MaterialIcons.pin; action-label: App.pinned ? T.t("Открепить") : T.t("Закрепить"); clicked => { App.list-pin(); } }
                     if !artist: HeaderButton {
                         icon: MaterialIcons.more;
                         action-label: T.t("Ещё");
                         clicked => { App.open-list-menu(self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height); }
                     }
-                    if likes: HeaderButton { icon: Icons.download-small; action-label: T.t("Скачать"); clicked => { App.list-download(); } }
+                    if likes: HeaderButton { icon: MaterialIcons.download; action-label: T.t("Скачать"); clicked => { App.list-download(); } }
                 }
             }
         }
@@ -383,7 +383,7 @@ component ListContent inherits TouchArea {
             border-radius: 17px;
             border-width: 1px;
             border-color: field.has-focus ? Theme.on-surface-variant : Theme.outline;
-            Icon { x: 12px; source: Icons.search; size: 24px; colorize: Theme.outline; }
+            Icon { x: 12px; source: MaterialIcons.search; size: 24px; colorize: Theme.outline; }
             if App.list-filter == "": Text {
                 x: 44px;
                 text: T.t("Поиск трека");

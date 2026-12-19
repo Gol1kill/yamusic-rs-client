@@ -1,6 +1,6 @@
 
 import { Theme } from "theme.slint";
-import { Icons, MaterialIcons, Icon, IconButton, CircleButton, PillButton, Cover, Shimmer, Fade, TipLayer, SoftPanel, ButtonArea } from "widgets.slint";
+import { MaterialIcons, Icon, IconButton, CircleButton, PillButton, Cover, Shimmer, Fade, TipLayer, SoftPanel, ButtonArea } from "widgets.slint";
 import { Navbar } from "navbar.slint";
 import { PlayerBar, MiniPlayer } from "playerbar.slint";
 import { ListPage } from "list.slint";
@@ -10,7 +10,8 @@ import { SearchPage } from "search.slint";
 import { ArtistPage } from "artist.slint";
 import { MyArtistsPage } from "artists.slint";
 import { GridPage } from "grid.slint";
-import { AccountMenu, SettingsPage, LoginScreen } from "account.slint";
+import { AccountMenu, SettingsPage } from "account.slint";
+import { LoginScreen } from "login.slint";
 import { FullscreenPlayer } from "fullscreen.slint";
 import { TrackMenu, SoundSettings } from "popups.slint";
 import { ShortcutsModal, OverviewModal, AboutModal } from "modals.slint";
@@ -20,7 +21,125 @@ import { T, App, Page, TrackItem, PinItem, CardItem, TopArtistItem, WheelEntry, 
 import { LandingPage, ChartPage } from "landing.slint";
 import { HistoryPage } from "history.slint";
 
-export { Theme, Icons, MaterialIcons, App, T, Page, TrackItem, PinItem, CardItem, TopArtistItem, WheelEntry, ChartRow, LyricLine, MenuEntry, InfoLine, PlaylistCardAction, PlaylistCardState }
+export { Theme, MaterialIcons, App, T, Page, TrackItem, PinItem, CardItem, TopArtistItem, WheelEntry, ChartRow, LyricLine, MenuEntry, InfoLine, PlaylistCardAction, PlaylistCardState }
+
+component OpeningScreen inherits Rectangle {
+    background: Theme.surface;
+    TouchArea { scroll-event(_) => { accept } }
+    VerticalLayout {
+        width: min(parent.width - 80px, 360px);
+        height: self.preferred-height;
+        spacing: 20px;
+        alignment: center;
+        Rectangle {
+            height: 92px;
+            Image {
+                width: 92px; height: 92px;
+                source: Theme.logo;
+                image-fit: contain;
+            }
+        }
+        Text {
+            text: App.app-name;
+            color: Theme.on-surface;
+            horizontal-alignment: center;
+            font-size: 26px;
+            font-weight: 650;
+        }
+        Rectangle {
+            height: 20px;
+            HorizontalLayout {
+                width: 52px;
+                height: 20px;
+                spacing: 4px;
+                for i in 7: Rectangle {
+                    width: 4px;
+                    height: 20px;
+                    Rectangle {
+                        width: parent.width;
+                        height: 5px + 15px * abs(sin(29deg * i + (App.motion ? animation-tick() / 1ms * 0.21deg : 0deg)));
+                        border-radius: 2px;
+                        background: Theme.primary;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component LoadState inherits Rectangle {
+    background: Theme.surface-container-low;
+    private property <bool> rejected: App.startup-loading && App.connection-reason != "";
+    private property <bool> failed: App.startup-loading ? App.connection-failed : App.page-error != "";
+    TouchArea { scroll-event(e) => { accept } }
+    VerticalLayout {
+        width: min(parent.width - 48px, 430px);
+        height: self.preferred-height;
+        spacing: 16px;
+        alignment: center;
+        Rectangle {
+            height: 72px;
+            Rectangle {
+                height: 72px; width: 72px;
+                border-radius: 24px;
+                background: Theme.primary-container;
+                Icon {
+                    source: root.failed ? MaterialIcons.cloud-off : MaterialIcons.wave;
+                    size: 36px;
+                    colorize: Theme.on-primary-container;
+                }
+            }
+        }
+        Text {
+            text: !App.startup-loading ? App.page-error : root.failed
+                ? T.t("Не удалось подключиться") : T.t("Подключаемся к Музыке…");
+            horizontal-alignment: center;
+            font-size: Theme.font-size-headline-m;
+            font-weight: 600;
+            color: Theme.on-surface;
+            wrap: word-wrap;
+        }
+        if root.failed: Text {
+            text: root.rejected ? T.t(App.connection-reason) : T.t("Проверьте подключение к интернету и попробуйте ещё раз.");
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            color: Theme.on-surface-variant;
+            font-size: Theme.font-size-label-l;
+        }
+        if root.failed: HorizontalLayout {
+            alignment: center;
+            spacing: 12px;
+            if root.rejected: PillButton {
+                text: T.t("Войти заново");
+                clicked => { App.setting("logout"); }
+            }
+            PillButton {
+                text: T.t("Повторить");
+                icon: MaterialIcons.retry;
+                has-icon: true;
+                primary: true;
+                clicked => {
+                    if App.startup-loading { App.reconnect(); } else { App.retry-page(); }
+                }
+            }
+        }
+        if !root.failed: Rectangle {
+            height: 4px;
+            Rectangle {
+                width: 176px;
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.secondary-container;
+                Rectangle {
+                    width: 56px;
+                    x: (parent.width - self.width) * (App.motion ? (1 - cos(animation-tick() / 1ms * 0.32deg)) / 2 : 0.5);
+                    border-radius: 2px;
+                    background: Theme.primary;
+                }
+            }
+        }
+    }
+}
 
 component CaptionButton inherits Rectangle {
     in property <int> kind;
@@ -92,19 +211,14 @@ export component AppWindow inherits Window {
 
     property <length> pad: 12px;
     property <length> top: 40px;
-    property <float> startup-veil: App.startup-loading ? 1 : 0;
-    animate startup-veil { duration: App.motion && !App.startup-loading ? 260ms : 0ms; easing: ease-in-out; }
     property <length> navbar-w: App.nav-collapsed ? 80px : 224px;
     animate navbar-w { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease-in-out; }
     property <length> gap: 12px;
     property <length> bar-h: 92px;
     property <length> bar-y: root.height - pad - bar-h;
     property <length> sound-bottom: bar-y - gap;
+    property <bool> opening: !App.logged-out && !App.mini && (App.preparing || (App.startup-loading && !App.connection-failed));
     property <bool> wave-dialog: App.wave-settings-open && App.page == Page.wave && !App.mini && !App.fullscreen && !App.logged-out;
-    property <length> wave-backdrop-width;
-    property <length> wave-backdrop-height;
-    property <bool> frozen-wave: wave-dialog && App.wave-settings-backdrop.width > 0
-        && self.width == wave-backdrop-width && self.height == wave-backdrop-height;
     public function wave-accepts-wheel(x: length, y: length) -> bool {
         return wave-tune.accepts-wheel(x, y);
     }
@@ -113,7 +227,7 @@ export component AppWindow inherits Window {
     }
 
     navbar := Navbar {
-        visible: !App.logged-out && !App.fullscreen && !App.mini && !root.frozen-wave;
+        visible: !App.logged-out && !App.fullscreen && !App.mini;
         x: pad;
         y: top;
         width: navbar-w;
@@ -121,7 +235,7 @@ export component AppWindow inherits Window {
     }
 
     content := Rectangle {
-        visible: !App.logged-out && !App.fullscreen && !App.mini && !root.frozen-wave;
+        visible: !App.logged-out && !App.fullscreen && !App.mini;
         x: pad + navbar-w + gap;
         y: top;
         width: parent.width - self.x - pad;
@@ -141,12 +255,21 @@ export component AppWindow inherits Window {
         if App.page == Page.trends || App.page == Page.concerts || App.page == Page.nonmusic || App.page == Page.landing: LandingPage { }
         if App.page == Page.chart: ChartPage { }
         if App.page == Page.history: HistoryPage { }
-        if App.page != Page.list && App.page != Page.collection && App.page != Page.wave && App.page != Page.search && App.page != Page.artist && App.page != Page.artists && App.page != Page.settings && App.page != Page.grid && App.page != Page.trends && App.page != Page.concerts && App.page != Page.nonmusic && App.page != Page.chart && App.page != Page.history && App.page != Page.landing: Text {
-            text: T.t("Раздел в разработке");
-            color: Theme.on-surface-variant;
-            font-size: Theme.font-size-headline-xs;
-        }
+        if App.page != Page.settings && (App.startup-loading || (App.page-error != "" && App.page != Page.search)): LoadState { }
 
+        if App.page-pending: TouchArea { scroll-event(_) => { accept } }
+        if App.page-progress: Rectangle {
+            y: 0;
+            height: 3px;
+            background: Theme.surface-container-high;
+            Rectangle {
+                height: parent.height;
+                width: parent.width * 0.28;
+                border-radius: 1.5px;
+                background: Theme.primary;
+                x: (parent.width - self.width) * (App.motion ? (1 - cos(animation-tick() / 1ms * 0.3deg)) / 2 : 0.5);
+            }
+        }
         if App.overview-open: TouchArea { clicked => { App.overview-open = false; } }
         if App.overview-open: Fade {
             x: parent.width - overview.width - Theme.spacer-size-l;
@@ -206,7 +329,6 @@ export component AppWindow inherits Window {
     }
 
     if !App.mini && !App.logged-out && !App.fullscreen: PlayerBar {
-        visible: !root.frozen-wave;
         x: pad;
         y: bar-y;
         width: parent.width - 2 * pad;
@@ -298,6 +420,39 @@ export component AppWindow inherits Window {
         height: parent.height;
     }
 
+    if root.opening: OpeningScreen { }
+
+    // A single Skia pass covers the entire client area, including the
+    // custom title bar. Window controls stay above the scrim and keep focus.
+    FocusScope {
+        visible: root.wave-dialog;
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        changed visible => { if self.visible { self.focus(); } }
+        key-pressed(event) => {
+            if event.text != Key.Escape { return reject; }
+            App.close-wave-settings();
+            accept
+        }
+        Rectangle {
+            backdrop-blur: 20px;
+            background: Theme.surface.with-alpha(0.20);
+            TouchArea {
+                clicked => { App.close-wave-settings(); }
+                scroll-event(_) => { accept }
+            }
+        }
+        wave-tune := WaveTune {
+            active: root.wave-dialog;
+            limit: min(588px, parent.height - root.top - 32px);
+            width: min(448px, parent.width - 32px);
+            x: (parent.width - self.width) / 2;
+            y: root.top + (parent.height - root.top - self.height) / 2;
+        }
+    }
+
     TouchArea {
         x: 4px;
         y: 0;
@@ -315,10 +470,10 @@ export component AppWindow inherits Window {
     }
 
     HorizontalLayout {
-        x: parent.width - 4 * 46px;
+        x: parent.width - (App.logged-out || App.startup-loading || App.preparing ? 3 : 4) * 46px;
         y: 0;
         height: 32px;
-        CaptionButton { kind: 3; clicked => { App.toggle-mini(); } }
+        if !App.logged-out && !App.startup-loading && !App.preparing: CaptionButton { kind: 3; clicked => { App.toggle-mini(); } }
         CaptionButton { kind: 0; clicked => { App.minimize(); } }
         CaptionButton { kind: 1; maximized: App.maximized; clicked => { App.toggle-maximize(); } }
         CaptionButton { kind: 2; clicked => { App.close(); } }
@@ -520,114 +675,11 @@ export component AppWindow inherits Window {
         height: parent.height;
     }
 
-    FocusScope {
-        visible: root.wave-dialog;
-        x: 0;
-        y: root.top;
-        width: root.width;
-        height: root.height - root.top;
-        changed visible => {
-            if self.visible {
-                root.wave-backdrop-width = root.width;
-                root.wave-backdrop-height = root.height;
-                self.focus();
-            }
-        }
-        key-pressed(event) => {
-            if event.text != Key.Escape { return reject; }
-            App.close-wave-settings();
-            accept
-        }
-        Rectangle {
-            x: 0;
-            y: 0;
-            width: parent.width;
-            height: parent.height;
-            clip: true;
-            if root.frozen-wave: Image {
-                x: 0;
-                y: -root.top;
-                width: root.width;
-                height: root.height;
-                image-fit: fill;
-                source: App.wave-settings-backdrop;
-            }
-            Rectangle {
-                background: Theme.surface.with-alpha(root.frozen-wave ? 0.18 : 0.42);
-            }
-            TouchArea {
-                clicked => { App.close-wave-settings(); }
-                scroll-event(_) => { accept }
-            }
-        }
-        wave-tune := WaveTune {
-            active: root.wave-dialog;
-            limit: min(588px, parent.height - 32px);
-            width: min(448px, parent.width - 32px);
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-        }
-    }
-
     if !App.logged-out: TipLayer {
         x: 0;
         y: 0;
         width: parent.width;
         height: parent.height;
-    }
-
-    if root.startup-veil > 0 && !App.logged-out && !App.mini: startup-overlay := Rectangle {
-        y: 32px;
-        height: parent.height - self.y;
-        property <bool> can-continue;
-        background: Theme.surface.with-alpha(root.startup-veil);
-        Timer {
-            interval: 12000ms;
-            running: App.startup-loading && !startup-overlay.can-continue;
-            triggered => { startup-overlay.can-continue = true; }
-        }
-        FocusScope {
-            init => { self.focus(); }
-        }
-        TouchArea { scroll-event(e) => { accept } }
-        VerticalLayout {
-            width: min(parent.width - 48px, 360px);
-            height: self.preferred-height;
-            alignment: center;
-            spacing: 18px;
-            Rectangle {
-                height: 82px;
-                opacity: root.startup-veil;
-                transform-scale: 0.94 + root.startup-veil * 0.06;
-                Image {
-                    width: 68px;
-                    height: 68px;
-                    source: Theme.logo;
-                }
-            }
-            Rectangle {
-                height: 24px;
-                for i in 3: Rectangle {
-                    property <float> beat: App.motion && App.startup-loading
-                        ? (1 + sin((animation-tick() / 1ms) * 0.33deg - i * 75deg)) / 2 : 0.5;
-                    x: parent.width / 2 + (i - 1) * 11px - 2.5px;
-                    width: 5px;
-                    height: 7px + 17px * self.beat;
-                    border-radius: 2.5px;
-                    background: Theme.primary.with-alpha(root.startup-veil * (0.65 + 0.35 * self.beat));
-                }
-            }
-            Text {
-                text: T.t("Подготавливаем музыку");
-                horizontal-alignment: center;
-                font-size: Theme.font-size-label-l;
-                color: Theme.on-surface-variant.with-alpha(root.startup-veil);
-            }
-            if startup-overlay.can-continue && App.startup-loading: PillButton {
-                text: T.t("Открыть сейчас");
-                clicked => { App.skip-startup(); }
-            }
-        }
     }
 
     if App.repaint: Rectangle {

@@ -1,6 +1,6 @@
 
 import { Theme } from "theme.slint";
-import { Icons, MaterialIcons, Icon, Cover, Pic, ExplicitMark, CircleButton, CarouselMemory, ButtonArea } from "widgets.slint";
+import { MaterialIcons, Icon, Cover, Pic, ExplicitMark, CircleButton, CarouselMemory, ButtonArea } from "widgets.slint";
 import { App, CardItem, PlaylistCardAction, PlaylistCardState } from "state.slint";
 import { BlockHeader } from "rows.slint";
 
@@ -15,39 +15,39 @@ export component PlaylistCardActions inherits Rectangle {
         x: 12px;
         y: parent.height - self.height - 12px;
         diameter: 48px;
-        icon: Icons.play-xxs;
+        icon: MaterialIcons.play;
         clicked => { App.playlist-card-action(PlaylistCardAction.play, root.target, root.title, 0px, 0px); }
     }
-    CircleButton {
+    if !App.guest: CircleButton {
         x: parent.width - self.width - 12px;
         y: 12px;
         diameter: 36px;
         icon-size: 20px;
-        icon: root.state.pinned ? Icons.pin-filled-small : Icons.pin-small;
+        icon: root.state.pinned ? MaterialIcons.pin : MaterialIcons.pin-outline;
         clicked => { App.playlist-card-action(PlaylistCardAction.pin, root.target, root.title, 0px, 0px); }
     }
-    if root.state.trailer: CircleButton {
+    if !App.guest && root.state.trailer: CircleButton {
         x: 12px;
         y: parent.height - self.height - 68px;
         diameter: 36px;
         icon-size: 20px;
-        icon: Icons.trailer-small;
+        icon: MaterialIcons.trailer;
         clicked => { App.playlist-card-action(PlaylistCardAction.trailer, root.target, root.title, 0px, 0px); }
     }
-    if root.state.can-like: CircleButton {
+    if !App.guest && root.state.can-like: CircleButton {
         x: parent.width - self.width - 12px;
         y: parent.height - self.height - 12px;
         diameter: 36px;
         icon-size: 20px;
-        icon: root.state.liked ? Icons.liked-small : Icons.like-small;
+        icon: root.state.liked ? MaterialIcons.liked : MaterialIcons.like;
         clicked => { App.playlist-card-action(PlaylistCardAction.like, root.target, root.title, 0px, 0px); }
     }
-    CircleButton {
+    if !App.guest: CircleButton {
         x: parent.width - self.width - (root.state.can-like ? 56px : 12px);
         y: parent.height - self.height - 12px;
         diameter: 36px;
         icon-size: 20px;
-        icon: Icons.more-small;
+        icon: MaterialIcons.more;
         clicked => {
             App.playlist-card-action(PlaylistCardAction.menu, root.target, root.title,
                 self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height);
@@ -171,7 +171,7 @@ export component CardTile inherits Rectangle {
         height: 18px;
         spacing: 2px;
         alignment: start;
-        Icon { source: Icons.like-small; size: 14px; y: 2px; colorize: Theme.on-surface-variant; }
+        Icon { source: MaterialIcons.like; size: 14px; y: 2px; colorize: Theme.on-surface-variant; }
         Text {
             text: item.likes;
             vertical-alignment: center;
@@ -252,7 +252,7 @@ export component Shelf inherits Rectangle {
         y: 0;
         spacing: 10px;
         CarouselArrow {
-            icon: Icons.arrow-left-small;
+            icon: MaterialIcons.chevron-left;
             enabled: root.first > 0;
             clicked => {
                 root.animate = true;
@@ -260,7 +260,7 @@ export component Shelf inherits Rectangle {
             }
         }
         CarouselArrow {
-            icon: Icons.arrow-right-small;
+            icon: MaterialIcons.chevron-right;
             enabled: root.first + root.fit < root.items.length;
             clicked => {
                 root.animate = true;

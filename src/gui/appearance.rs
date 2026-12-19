@@ -70,18 +70,6 @@ pub(super) fn player_cover_blur(cover: &Image) -> Image {
     Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(blurred.as_raw(), 40, 40))
 }
 
-pub(super) fn wave_backdrop(snapshot: SharedPixelBuffer<Rgba8Pixel>) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
-    let (width, height) = (snapshot.width(), snapshot.height());
-    if width == 0 || height == 0 { return None; }
-    let rgba = image::RgbaImage::from_raw(width, height, snapshot.as_bytes().to_vec())?;
-    let factor = (480.0 / width.max(height) as f32).min(1.0);
-    let w = (width as f32 * factor).round().max(1.0) as u32;
-    let h = (height as f32 * factor).round().max(1.0) as u32;
-    let small = image::imageops::resize(&rgba, w, h, image::imageops::FilterType::Triangle);
-    let blurred = image::imageops::blur(&small, 9.0);
-    Some(SharedPixelBuffer::clone_from_slice(blurred.as_raw(), w, h))
-}
-
 pub(super) fn apply_accent(theme: &Theme, input: &str) -> Option<String> {
     if input.is_empty() {
         theme.set_accent_hex(SharedString::new());

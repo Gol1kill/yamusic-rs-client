@@ -1,6 +1,6 @@
 
 import { Theme } from "theme.slint";
-import { Icons, MaterialIcons, Icon, Cover, Shimmer, NavArrows, ScrollBar } from "widgets.slint";
+import { MaterialIcons, Icon, Cover, Shimmer, NavArrows, ScrollBar } from "widgets.slint";
 import { T, App } from "state.slint";
 import { TrackRow, BlockHeader } from "rows.slint";
 import { Shelf } from "shelf.slint";
@@ -63,7 +63,7 @@ export component ArtistPage inherits Rectangle {
             height: 28px;
             border-radius: 14px;
             background: Theme.surface-container-highest;
-            Icon { x: 4px; source: Icons.users; size: 18px; colorize: Theme.on-surface; }
+            Icon { x: 4px; source: MaterialIcons.users; size: 18px; colorize: Theme.on-surface; }
             lst := Text {
                 x: 26px;
                 text: App.ar-listeners;
@@ -78,9 +78,9 @@ export component ArtistPage inherits Rectangle {
             height: 40px;
             spacing: 12px;
             HeaderButton { primary: true; icon: App.ar-source && App.playing ? MaterialIcons.pause : MaterialIcons.play; text: T.t("Слушать"); clicked => { App.artist-play(); } }
-            HeaderButton { icon: Icons.trailer-small; text: T.t("Трейлер"); clicked => { App.artist-trailer(); } }
-            HeaderButton { icon: App.ar-liked ? MaterialIcons.liked : MaterialIcons.like; action-label: T.t("Нравится"); clicked => { App.artist-like(); } }
-            HeaderButton { icon: App.ar-pinned ? MaterialIcons.check : MaterialIcons.pin; action-label: App.ar-pinned ? T.t("Открепить") : T.t("Закрепить"); clicked => { App.artist-pin(); } }
+            if !App.guest: HeaderButton { icon: MaterialIcons.trailer; text: T.t("Трейлер"); clicked => { App.artist-trailer(); } }
+            if !App.guest: HeaderButton { icon: App.ar-liked ? MaterialIcons.liked : MaterialIcons.like; action-label: T.t("Нравится"); clicked => { App.artist-like(); } }
+            if !App.guest: HeaderButton { icon: App.ar-pinned ? MaterialIcons.check : MaterialIcons.pin; action-label: App.ar-pinned ? T.t("Открепить") : T.t("Закрепить"); clicked => { App.artist-pin(); } }
             HeaderButton { icon: MaterialIcons.more; action-label: T.t("Ещё"); clicked => { App.open-card("artist-more", 0); } }
         }
 
@@ -177,7 +177,7 @@ export component ArtistPage inherits Rectangle {
                     y: 0;
                     border-radius: Theme.radius-size-m;
                     background: @linear-gradient(135deg, #ff6b5c 0%, #d9365e 100%);
-                    Icon { visible: App.ar-familiar-cover.width == 0; source: Icons.note; size: 28px; colorize: #ffffff; }
+                    Icon { visible: App.ar-familiar-cover.width == 0; source: MaterialIcons.note; size: 28px; colorize: #ffffff; }
                     Image { source: App.ar-familiar-cover; width: 58px; height: 58px; }
                 }
                 BlockHeader { x: 70px; y: 6px; text: T.t("Знакомое вам"); clicked => { App.artist-familiar(); } }

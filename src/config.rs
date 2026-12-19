@@ -155,6 +155,7 @@ impl Config {
             }),
             Err(_) => Config::default(),
         };
+        c.normalize_desktop();
         c.token = c.token_sealed.as_deref().and_then(crate::secret::open);
         c.refresh_token = c.refresh_sealed.as_deref().and_then(crate::secret::open);
         if c.token.is_none() && c.token_sealed.is_some() {
@@ -176,20 +177,40 @@ impl Config {
 
     fn parse_by_field(s: &str) -> (Self, Vec<String>) {
         let Ok(serde_json::Value::Object(file)) = serde_json::from_str(s) else { return (Config::default(), vec!["всё".into()]) };
-        let Ok(mut merged) = serde_json::to_value(Config::default()) else { return (Config::default(), vec!["всё".into()]) };
-        let mut c = Config::default();
+        let mut valid = serde_json::Map::new();
         let mut bad = Vec::new();
+        // Validate each field once. Re-cloning the growing map made recovery quadratic.
         for (key, value) in file {
-            let mut probe = merged.clone();
-            probe[key.as_str()] = value;
-            if let Ok(parsed) = serde_json::from_value::<Config>(probe.clone()) {
-                merged = probe;
-                c = parsed;
+            let item = serde_json::Value::Object([(key.clone(), value.clone())].into_iter().collect());
+            if serde_json::from_value::<Config>(item).is_ok() {
+                valid.insert(key, value);
             } else {
                 bad.push(key);
             }
         }
-        (c, bad)
+        let config = serde_json::from_value(serde_json::Value::Object(valid)).unwrap_or_default();
+        (config, bad)
+    }
+
+    fn normalize_desktop(&mut self) {
+        self.volume = self.volume.clamp(0.0, 1.0);
+        self.quality = self.quality.min(2);
+        self.eq_preamp = self.eq_preamp.clamp(0.5, 1.5);
+        for gain in &mut self.eq_gains {
+            *gain = gain.clamp(-12.0, 12.0);
+        }
+        self.crossfade_secs = self.crossfade_secs.min(30);
+        if !matches!(self.theme.as_str(), "light" | "dark" | "system") {
+            self.theme = "system".to_string();
+        }
+        // Keep valid negative positions on multi-monitor setups. Reject corrupt
+        // geometry before winit creates a backing surface or adds frame insets.
+        self.window_size = self.window_size.filter(|[w, h]| {
+            (320..=32_768).contains(w) && (180..=32_768).contains(h) && u64::from(*w) * u64::from(*h) <= 64 * 1024 * 1024
+        });
+        let on_desktop = |p: &[i32; 2]| p.iter().all(|v| v.unsigned_abs() <= 1_000_000);
+        self.window_pos = self.window_pos.filter(on_desktop);
+        self.mini_pos = self.mini_pos.filter(on_desktop);
     }
 
     pub fn save(&self) {
@@ -323,4 +344,19 @@ fn accent_color_round_trips_independently_of_theme() {
     let restored: Config = serde_json::from_value(serde_json::to_value(saved).unwrap()).unwrap();
     assert_eq!(restored.theme, "light");
     assert_eq!(restored.accent_color, "#2750AA");
+}
+
+#[test]
+fn desktop_recovery_keeps_valid_fields_and_bounds_corrupt_values() {
+    let (mut cfg, bad) = Config::parse_by_field(r#"{"token":"legacy","volume":9.0,"theme":"bad",
+        "window_size":[4294967295,9999],"window_pos":[-1920,12],"mini_pos":[-2147483648,0],
+        "eq_preamp":-4.0,"quality":4,"eq_gains":null,"unknown_field":true}"#);
+    assert_eq!(bad, ["eq_gains"]);
+    cfg.eq_gains[4] = -70.0;
+    cfg.normalize_desktop();
+    assert_eq!(cfg.token_plain.as_deref(), Some("legacy"));
+    assert_eq!((cfg.volume, cfg.eq_preamp, cfg.eq_gains[4], cfg.quality), (1.0, 0.5, -12.0, 2));
+    assert_eq!(cfg.theme, "system");
+    assert_eq!(cfg.window_pos, Some([-1920, 12]));
+    assert_eq!((cfg.window_size, cfg.mini_pos), (None, None));
 }

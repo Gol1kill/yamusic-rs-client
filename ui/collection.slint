@@ -1,6 +1,6 @@
 
 import { Theme } from "theme.slint";
-import { Icons, Icon, Cover, Shimmer, NavArrows, ScrollBar } from "widgets.slint";
+import { MaterialIcons, Icon, Cover, Shimmer, NavArrows, ScrollBar } from "widgets.slint";
 import { T, App, Page, CardItem, TopArtistItem } from "state.slint";
 import { TrackRow, BlockHeader, Tab } from "rows.slint";
 import { CardTile } from "shelf.slint";
@@ -158,7 +158,7 @@ component CollectionContent inherits TouchArea {
                             color: Theme.on-surface;
                         }
                         Icon {
-                            source: a.trend == 0 ? Icons.crown : a.trend == 2 ? Icons.chart-up : a.trend == 3 ? Icons.chart-down : a.trend == 4 ? Icons.chart-new : Icons.chart-same;
+                            source: a.trend == 0 ? MaterialIcons.crown : a.trend == 2 ? MaterialIcons.chart-up : a.trend == 3 ? MaterialIcons.chart-down : a.trend == 4 ? MaterialIcons.chart-new : MaterialIcons.chart-same;
                             size: 20px;
                             colorize: a.trend == 0 ? Theme.primary : Theme.on-surface-variant;
                         }
@@ -215,7 +215,7 @@ component CollectionContent inherits TouchArea {
                         border-radius: Theme.radius-size-s;
                         background: new-ta.has-hover ? Theme.surface-container-highest : Theme.hover-layer;
                         animate background { duration: App.motion ? 150ms : 0ms; }
-                        Icon { source: Icons.add-large; size: 40px; colorize: Theme.on-surface-variant; }
+                        Icon { source: MaterialIcons.add; size: 40px; colorize: Theme.on-surface-variant; }
                     }
                     Text {
                         y: 194px;

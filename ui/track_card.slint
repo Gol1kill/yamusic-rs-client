@@ -1,6 +1,6 @@
 
 import { Theme } from "theme.slint";
-import { Icons, MaterialIcons, Icon, Cover, ButtonArea, ScrollBar } from "widgets.slint";
+import { MaterialIcons, Icon, Cover, ButtonArea, ScrollBar } from "widgets.slint";
 import { T, App } from "state.slint";
 import { TrackRow } from "rows.slint";
 import { HeaderButton } from "list.slint";
@@ -111,7 +111,7 @@ export component TrackCard inherits Rectangle {
                     }
                     Icon {
                         x: parent.width - 24px;
-                        source: Icons.arrow-right-small;
+                        source: MaterialIcons.chevron-right;
                         size: 20px;
                         colorize: Theme.on-surface-variant;
                     }

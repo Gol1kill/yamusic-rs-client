@@ -1,0 +1,373 @@
+import { ModeChoice } from "theme_settings.slint";
+import { Theme } from "theme.slint";
+import { MaterialIcons, Icon, ButtonArea, PillButton, Field } from "widgets.slint";
+import { App, T } from "state.slint";
+
+component RecordSleeve inherits Rectangle {
+    background: @linear-gradient(145deg, Theme.primary-container, Theme.tertiary-container);
+    border-radius: Theme.radius-size-xxl;
+    clip: true;
+
+    HorizontalLayout {
+        x: 24px;
+        y: 24px;
+        height: 36px;
+        alignment: start;
+        spacing: 10px;
+        Image { width: 36px; height: 36px; source: Theme.logo; }
+        Text {
+            text: App.app-name;
+            font-size: 19px;
+            font-weight: 650;
+            color: Theme.on-primary-container;
+            vertical-alignment: center;
+        }
+    }
+
+    // Дорожки пластинки и этикетка повторяют форму знака приложения.
+    record := Rectangle {
+        width: min(parent.width * 1.17, parent.height - 16px);
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height * 0.79;
+        border-radius: self.width / 2;
+        background: @linear-gradient(134deg, #171320 18%, #42394d 33%, #16131d 50%, #312a3a 70%, #120f19 85%);
+        for i in 16: Rectangle {
+            width: parent.width * (0.97 - 0.034 * i);
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: 1px;
+            border-color: i == 0 || mod(i, 5) == 0 ? #ffffff38 : #ffffff13;
+        }
+        Rectangle {
+            width: parent.width * 0.39;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: Theme.primary-container;
+            Rectangle {
+                width: parent.width * 0.87;
+                height: self.width;
+                border-radius: self.width / 2;
+                border-width: 1px;
+                border-color: Theme.primary.with-alpha(0.35);
+                for bar[i] in [0.18, 0.32, 0.54, 0.24, 0.4, 0.2, 0.1]: Rectangle {
+                    x: parent.width / 2 + (i - 3) * parent.width * 0.09 - self.width / 2;
+                    height: parent.height * bar;
+                    width: parent.width * 0.053;
+                    border-radius: self.width / 2;
+                    background: Theme.primary;
+                }
+            }
+        }
+    }
+}
+
+export component LoginScreen inherits Rectangle {
+    background: Theme.surface;
+    private property <bool> ready: App.login-code != "";
+    private property <bool> show-qr: ready && App.login-qr.width > 0;
+    private property <bool> copied;
+    private property <bool> help;
+    private property <bool> configure: App.login-configure;
+    private property <bool> welcome: App.login-setup && !configure;
+    private property <string> client-id;
+    private property <string> current-code: App.login-code;
+    private property <bool> pending: App.login-account-pending;
+    changed current-code => { root.copied = false; }
+    changed help => { root.copied = false; }
+
+    Timer {
+        interval: 1800ms;
+        running: root.copied;
+        triggered => { root.copied = false; }
+    }
+    TouchArea { }
+
+    panel := Rectangle {
+        width: min(parent.width - 80px, 904px);
+        height: max(428px, form.preferred-height + 72px);
+        y: (parent.height - self.height) / 2 - 12px;
+        border-radius: 32px;
+        background: Theme.surface-container-low;
+        sleeve := RecordSleeve {
+            x: 12px; y: 12px;
+            width: parent.width * 0.41;
+            height: parent.height - 24px;
+        }
+        if root.show-qr: Rectangle {
+            x: sleeve.x; y: sleeve.y;
+            width: sleeve.width; height: sleeve.height;
+            border-radius: Theme.radius-size-xxl;
+            background: Theme.primary-container;
+            Rectangle {
+                width: 244px; height: 244px;
+                border-radius: 20px;
+                background: white;
+                Image {
+                    width: 224px; height: 224px;
+                    source: App.login-qr;
+                    image-rendering: pixelated;
+                    accessible-label: T.t("QR-код для входа в Яндекс ID");
+                }
+            }
+        }
+
+        form := VerticalLayout {
+            x: sleeve.x + sleeve.width + 40px;
+            width: parent.width - self.x - 40px;
+            height: self.preferred-height;
+            spacing: 18px;
+            alignment: start;
+            Text {
+                text: root.welcome ? T.t("Слушайте музыку") : root.help ? T.t("Настройка входа") : T.t("Вход в Яндекс Музыку");
+                font-size: 30px;
+                font-weight: 650;
+                wrap: word-wrap;
+                color: Theme.on-surface;
+            }
+            if root.welcome: VerticalLayout {
+                spacing: 18px;
+                Text {
+                    text: T.t("Откройте чарт, найдите любимых исполнителей и слушайте фрагменты треков без входа.");
+                    font-size: Theme.font-size-label-l;
+                    color: Theme.on-surface-variant;
+                    wrap: word-wrap;
+                }
+                PillButton {
+                    width: parent.width;
+                    height: 48px;
+                    primary: true;
+                    has-icon: true;
+                    icon: MaterialIcons.play;
+                    text: T.t("Открыть каталог");
+                    clicked => { App.enter-guest(); }
+                }
+                Rectangle { height: 1px; background: Theme.outline-variant; }
+                Text {
+                    text: T.t("Для «Моей волны» и коллекции войдите в Яндекс ID. Для полных треков нужен Плюс.");
+                    wrap: word-wrap;
+                    font-size: Theme.font-size-label-m;
+                    color: Theme.on-surface-variant;
+                }
+                PillButton {
+                    width: parent.width;
+                    height: 44px;
+                    has-icon: true;
+                    icon: MaterialIcons.account;
+                    text: T.t("Настроить вход");
+                    clicked => { root.configure = true; }
+                }
+            }
+            if root.help: VerticalLayout {
+                spacing: 14px;
+                Text {
+                    text: T.t("Нужен Client ID вашего OAuth-приложения с доступом к Яндекс Музыке. Найдите его в кабинете Яндекс OAuth.");
+                    font-size: Theme.font-size-label-l;
+                    color: Theme.on-surface-variant;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: T.t("Проверьте адрес возврата (Redirect URI)");
+                    font-size: Theme.font-size-label-m;
+                    font-weight: 600;
+                    color: Theme.on-surface;
+                    wrap: word-wrap;
+                }
+                Rectangle {
+                    height: 48px;
+                    border-radius: Theme.radius-size-l;
+                    background: Theme.surface-container-high;
+                    border-width: copy.focused ? 2px : 0px;
+                    border-color: Theme.primary;
+                    Text {
+                        x: 12px;
+                        text: root.copied ? T.t("Адрес скопирован") : App.login-redirect;
+                        font-size: Theme.font-size-label-m;
+                        color: Theme.on-surface;
+                    }
+                    Icon {
+                        x: parent.width - 34px;
+                        source: root.copied ? MaterialIcons.check : MaterialIcons.copy;
+                        size: 20px;
+                        colorize: Theme.primary;
+                    }
+                    copy := ButtonArea {
+                        label: T.t("Скопировать адрес возврата");
+                        clicked => { root.copied = App.copy-redirect(); }
+                    }
+                }
+                Text {
+                    text: T.t("Приложению нужны права music:content, music:read и music:write. Доступ к ним зависит от регистрации приложения.");
+                    font-size: Theme.font-size-label-m;
+                    color: Theme.on-surface-variant;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    PillButton {
+                        text: T.t("Назад");
+                        clicked => { root.help = false; }
+                    }
+                    PillButton {
+                        text: T.t("Яндекс OAuth");
+                        has-icon: true;
+                        icon: MaterialIcons.open-in-new;
+                        primary: true;
+                        clicked => { App.open-url("https://oauth.yandex.ru/"); }
+                    }
+                }
+            }
+            if !root.welcome && !root.help && App.login-account-mode: VerticalLayout {
+                spacing: 18px;
+                Text {
+                    text: root.pending ? T.t("Подтвердите вход в браузере. После подтверждения музыка откроется автоматически.")
+                        : App.login-setup ? T.t("Укажите Client ID своего приложения с доступом к Яндекс Музыке. Вход откроется в браузере.")
+                        : T.t("Откроется Яндекс ID. Подтвердите вход в браузере и вернитесь в приложение.");
+                    font-size: Theme.font-size-label-l;
+                    color: Theme.on-surface-variant;
+                    wrap: word-wrap;
+                }
+                if App.login-setup && !root.pending: VerticalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        height: 54px;
+                        border-width: input.has-focus ? 2px : 1px;
+                        border-radius: Theme.radius-size-l;
+                        border-color: input.has-focus ? Theme.primary : Theme.outline;
+                        if root.client-id == "": Text {
+                            x: 16px;
+                            text: "Client ID";
+                            font-size: Theme.font-size-label-l;
+                            color: Theme.on-surface-variant;
+                        }
+                        input := Field {
+                            x: 16px;
+                            width: parent.width - 32px;
+                            text <=> root.client-id;
+                            single-line: true;
+                            vertical-alignment: center;
+                            font-size: Theme.font-size-label-l;
+                            color: Theme.on-surface;
+                            accessible-label: "Client ID";
+                            accepted => { App.login-account(root.client-id); }
+                        }
+                    }
+                    Text {
+                        text: T.t("Не вводите пароль, токен или Client Secret.");
+                        color: Theme.on-surface-variant;
+                        wrap: word-wrap;
+                        font-size: Theme.font-size-label-s;
+                    }
+                }
+                if App.login-error != "": Text {
+                    text: App.login-error;
+                    color: Theme.error;
+                    wrap: word-wrap;
+                    font-size: Theme.font-size-label-m;
+                }
+                if !root.pending: PillButton {
+                    width: parent.width;
+                    height: 48px;
+                    primary: true;
+                    has-icon: true;
+                    icon: MaterialIcons.open-in-new;
+                    text: T.t("Войти через Яндекс ID");
+                    clicked => { App.login-account(root.client-id); }
+                }
+                if App.login-setup && !root.pending: HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    PillButton {
+                        text: T.t("Назад");
+                        clicked => { root.configure = false; }
+                    }
+                    PillButton {
+                        text: T.t("Где взять Client ID?");
+                        has-icon: true;
+                        icon: MaterialIcons.help;
+                        clicked => { root.help = true; }
+                    }
+                }
+                if root.pending: HorizontalLayout {
+                    alignment: start;
+                    PillButton { text: T.t("Отменить"); clicked => { App.login-cancel(); } }
+                }
+            }
+            if root.ready: VerticalLayout {
+                spacing: 16px;
+                Text {
+                    text: root.show-qr ? T.t("Отсканируйте QR-код или откройте Яндекс ID в браузере и введите код.")
+                        : T.t("Откройте Яндекс ID в браузере и введите код.");
+                    font-size: Theme.font-size-label-l;
+                    wrap: word-wrap;
+                    color: Theme.on-surface-variant;
+                }
+                Rectangle {
+                    height: 64px;
+                    border-radius: Theme.radius-size-xl;
+                    background: Theme.primary-container;
+                    Text {
+                        text: App.login-code;
+                        font-size: Theme.font-size-headline-xl;
+                        font-weight: 650;
+                        letter-spacing: 3px;
+                        color: Theme.on-primary-container;
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    PillButton {
+                        primary: true;
+                        text: T.t("Открыть в браузере");
+                        clicked => { App.login-open(); }
+                    }
+                    PillButton {
+                        text: root.copied ? T.t("Код скопирован") : T.t("Скопировать код");
+                        clicked => { root.copied = App.login-copy(); }
+                    }
+                }
+            }
+            if !App.login-setup && !root.pending: HorizontalLayout {
+                alignment: start;
+                PillButton {
+                    text: T.t("Слушать фрагменты без входа");
+                    has-icon: true;
+                    icon: MaterialIcons.play;
+                    clicked => { App.enter-guest(); }
+                }
+            }
+            if !App.login-account-mode && !root.ready: Text {
+                text: App.login-error != "" ? App.login-error : T.t("Получаем код для входа…");
+                font-size: Theme.font-size-label-l;
+                color: App.login-error != "" ? Theme.error : Theme.on-surface-variant;
+                wrap: word-wrap;
+            }
+            if !App.login-account-mode && !root.ready && App.login-error != "": HorizontalLayout {
+                alignment: start;
+                PillButton {
+                    primary: true;
+                    text: T.t("Получить новый код");
+                    clicked => { App.login-start(); }
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        x: panel.x + 12px;
+        y: panel.y + panel.height + 16px;
+        width: panel.width - 24px;
+        height: 40px;
+        Text {
+            text: T.t("Неофициальный клиент") + "  ·  " + App.version;
+            font-size: Theme.font-size-label-s;
+            vertical-alignment: center;
+            color: Theme.on-surface-variant;
+        }
+        ModeChoice { label: T.t("Светлая тема"); icon: MaterialIcons.light-mode; mode: "light"; }
+        ModeChoice { label: T.t("Как в системе"); icon: MaterialIcons.system-theme; mode: "system"; }
+        ModeChoice { label: T.t("Тёмная тема"); icon: MaterialIcons.dark-mode; mode: "dark"; }
+    }
+}

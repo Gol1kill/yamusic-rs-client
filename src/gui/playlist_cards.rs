@@ -62,6 +62,7 @@ impl Ctx {
     }
 
     fn playlist_card_action(self: &Rc<Self>, action: PlaylistCardAction, target: &str, title: &str, x: f32, y: f32) {
+        if self.ui().global::<App>().get_guest() && action != PlaylistCardAction::Play { return; }
         if let Some((id, kind)) = album_parts(target) {
             let album = format!("album:{id}");
             match action {
@@ -99,23 +100,23 @@ impl Ctx {
     fn open_playlist_card_menu(&self, target: &str, title: &str, x: f32, y: f32) {
         let state = self.playlist_card_state(target);
         let ui = self.ui();
-        let icons = ui.global::<Icons>();
+        let icons = ui.global::<MaterialIcons>();
         let mut entries = vec![self.menu_entry(
             "playlist-card-pin",
             if state.pinned { "Открепить" } else { "Закрепить" },
-            if state.pinned { icons.get_m_unpin() } else { icons.get_m_pin() },
+            if state.pinned { icons.get_pin() } else { icons.get_pin_outline() },
             false,
         )];
         if state.can_like {
             entries.push(self.menu_entry(
                 "playlist-card-like",
                 like_label(album_parts(target).map(|(_, kind)| kind), state.liked),
-                if state.liked { icons.get_m_liked() } else { icons.get_m_like() },
+                if state.liked { icons.get_liked() } else { icons.get_like() },
                 false,
             ));
         }
         if state.trailer {
-            entries.push(self.menu_entry("playlist-card-trailer", "Трейлер", icons.get_m_trailer(), false));
+            entries.push(self.menu_entry("playlist-card-trailer", "Трейлер", icons.get_trailer(), false));
         }
         self.st.borrow_mut().playlist_card_menu = Some((target.to_string(), title.to_string()));
         self.show_menu(entries, x, y, true);

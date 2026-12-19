@@ -1,7 +1,7 @@
 
-use crate::api::{Album, Api, Artist, ArtistFull, Collection, Lyrics, Playlist, Res, Search, SearchLanding, Track};
+use crate::api::{Album, Api, Artist, ArtistFull, Card, Collection, Lyrics, Playlist, Res, Search, SearchLanding, Track};
 use crate::config::log;
-use crate::player::{After, Cmd, ListKind, Player, Source};
+use crate::player::ListKind;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -17,8 +17,54 @@ pub struct ListData {
     pub artist: Option<Artist>,
 }
 
+#[derive(Clone, Default)]
+pub struct GridData {
+    pub title: Option<String>,
+    pub tabs: Vec<(String, Vec<Card>)>,
+}
+
+impl GridData {
+    pub fn single(cards: Vec<Card>) -> Self {
+        Self { title: None, tabs: vec![(String::new(), cards)] }
+    }
+
+    fn fetch(api: &Api, uid: &str, key: &str, popular: bool) -> Res<Self> {
+        let (block, arg) = key.split_once(':').unwrap_or((key, ""));
+        let mut result = Self::default();
+        let cards = match block {
+            "tag" | "nm-category" => {
+                let (title, cards) = if block == "tag" { api.tag_playlists(arg)? } else { api.nonmusic_category(arg)? };
+                result.title = Some(title).filter(|t| !t.is_empty());
+                cards
+            }
+            "shelf" => return Ok(Self { tabs: api.bookshelf()?, ..result }),
+            "playlists" | "albums" => {
+                let id = if block == "playlists" { "playlists-liked-and-playlists-created" } else { "albums-liked-and-albums-presaved" };
+                return Ok(Self { tabs: api.collection_tabs(id)?, ..result });
+            }
+            "label" => {
+                result.tabs.push((String::new(), api.label_albums(arg, 12, false)?));
+                api.label_artists(arg, 12)?
+            }
+            "label-releases" => api.label_albums(arg, 100, popular)?,
+            "label-artists" => api.label_artists(arg, 100)?,
+            "ar-studio" => api.artist_albums(arg, "discography-albums")?,
+            "ar-albums" => api.artist_albums(arg, "direct-albums")?,
+            "ar-compilations" => api.artist_albums(arg, "also-albums")?,
+            "ar-similar" => api.similar_artists(arg)?,
+            "entities" => api.block_entities(arg)?,
+            "disliked-artists" => api.disliked_artists(uid)?.iter().map(crate::api::artist_card).collect(),
+            "my-artists" => api.liked_artists(uid)?.iter().map(crate::api::artist_card).collect(),
+            _ => return Err("Неизвестный раздел".into()),
+        };
+        result.tabs.push((String::new(), cards));
+        Ok(result)
+    }
+}
+
 #[derive(Clone)]
 pub enum Data {
+    Grid(GridData),
     Search(Search),
     Artist(ArtistFull),
     SearchLanding(SearchLanding),
@@ -32,13 +78,40 @@ pub enum Data {
 }
 
 struct Slot {
+    request: Arc<()>,
     data: Option<Result<Arc<Data>, String>>,
     loading: bool,
     refresh_again: bool,
     at: Instant,
 }
 
+#[derive(Debug, PartialEq)]
+enum Completion {
+    Stale,
+    Reload,
+    Ready,
+}
+
 impl Slot {
+    fn pending() -> Self {
+        Self { request: Arc::new(()), data: None, loading: true, refresh_again: false, at: Instant::now() }
+    }
+
+    fn complete(slot: Option<&mut Self>, request: &Arc<()>, result: Result<Arc<Data>, String>) -> Completion {
+        // После forget по тому же ключу уже мог начаться другой запрос.
+        let Some(slot) = slot.filter(|s| Arc::ptr_eq(&s.request, request)) else {
+            return Completion::Stale;
+        };
+        if std::mem::take(&mut slot.refresh_again) {
+            return Completion::Reload;
+        }
+        if result.is_ok() || !matches!(slot.data, Some(Ok(_))) {
+            slot.data = Some(result);
+        }
+        slot.loading = false;
+        Completion::Ready
+    }
+
     fn edit(&mut self) -> Option<&mut Data> {
         self.refresh_again |= self.loading;
         self.data.as_mut()?.as_mut().ok().map(Arc::make_mut)
@@ -106,6 +179,7 @@ fn fetch(api: &Api, uid: &str, key: &str) -> Res<Data> {
             let (t, text) = arg.split_once(':').unwrap_or(("all", arg));
             api.search(text, t).map(Data::Search)
         }
+        "grid" | "grid-popular" => GridData::fetch(api, uid, arg, kind == "grid-popular").map(Data::Grid),
         "artist" => api.artist_full(arg).map(Data::Artist),
         "search-landing" => api.search_landing().map(Data::SearchLanding),
         "album" => api.album(arg).map(|(a, tracks)| {
@@ -229,7 +303,9 @@ impl Net {
             s.at = Instant::now();
             return s.data.clone();
         }
-        st.insert(key.to_string(), Slot { data: None, loading: true, refresh_again: false, at: Instant::now() });
+        let slot = Slot::pending();
+        let request = slot.request.clone();
+        st.insert(key.to_string(), slot);
         if st.len() > 80 {
             let oldest = st.iter().filter(|(_, s)| !s.loading).min_by_key(|(_, s)| s.at).map(|(k, _)| k.clone());
             if let Some(k) = oldest {
@@ -237,7 +313,7 @@ impl Net {
             }
         }
         drop(st);
-        self.load(key);
+        self.load(key, request);
         None
     }
 
@@ -247,17 +323,26 @@ impl Net {
 
     pub fn refresh(&self, key: &str) {
         let mut st = self.store.lock().unwrap();
-        match st.get_mut(key) {
-            Some(s) if s.loading => { s.refresh_again = true; return; }
-            Some(s) => s.loading = true,
-            None => return,
+        let Some(slot) = st.get_mut(key) else { return };
+        if slot.loading {
+            slot.refresh_again = true;
+            return;
         }
+        slot.loading = true;
+        if matches!(slot.data, Some(Err(_))) {
+            slot.data = None;
+        }
+        let request = slot.request.clone();
         drop(st);
-        self.load(key);
+        self.load(key, request);
     }
 
     pub fn like_saved(&self, track: &Track, liked: bool) {
         self.update_likes(track, liked, true);
+    }
+
+    pub fn clear_errors(&self) {
+        self.store.lock().unwrap().retain(|_, slot| slot.loading || !matches!(slot.data, Some(Err(_))));
     }
 
     pub fn forget(&self, key: &str) {
@@ -315,22 +400,20 @@ impl Net {
         }
     }
 
-    fn load(&self, key: &str) {
+    fn load(&self, key: &str, request: Arc<()>) {
         let (api, uid, store, notify, key) = (self.api.clone(), self.uid.clone(), self.store.clone(), self.notify.clone(), key.to_string());
         std::thread::spawn(move || loop {
             let res = fetch(&api, &uid, &key).map(Arc::new);
             if let Err(e) = &res {
-                log(format!("{key}: {e}"));
+                let kind = key.split(':').next().unwrap_or("загрузка");
+                log(format!("{kind}: {e}"));
             }
-            let mut st = store.lock().unwrap();
-            let slot = st.entry(key.clone()).or_insert(Slot { data: None, loading: true, refresh_again: false, at: Instant::now() });
-            if std::mem::take(&mut slot.refresh_again) { continue; }
-            match (&slot.data, res) {
-                (Some(Ok(_)), Err(_)) => {}
-                (_, res) => slot.data = Some(res),
+            let completion = Slot::complete(store.lock().unwrap().get_mut(&key), &request, res);
+            match completion {
+                Completion::Reload => continue,
+                Completion::Stale => return,
+                Completion::Ready => {}
             }
-            slot.loading = false;
-            drop(st);
             notify();
             break;
         });
@@ -339,28 +422,6 @@ impl Net {
     pub fn say(&self, msg: impl Into<String>) {
         *self.toast.lock().unwrap() = Some((msg.into(), Instant::now()));
         (self.notify)();
-    }
-
-    pub fn play_artist(&self, player: &Player, id: &str, name: &str, start: Option<String>) {
-        let (api, player, id, name, me) = (self.api.clone(), player.clone(), id.to_string(), name.to_string(), self.clone());
-        std::thread::spawn(move || match api.artist_tracks(&id) {
-            Ok(tracks) => {
-                let start = match start {
-                    Some(id) => match tracks.iter().position(|track| track.id == id) {
-                        Some(index) => index,
-                        None => return me.say("Выбранный трек не найден в списке исполнителя"),
-                    },
-                    None => 0,
-                };
-                player.send(Cmd::PlayList {
-                    source: Source::List { kind: ListKind::Artist, id, title: name },
-                    tracks,
-                    start,
-                    after: After::Loop,
-                });
-            }
-            Err(e) => me.say(format!("Не удалось загрузить треки исполнителя: {e}")),
-        });
     }
 
     pub fn add_to_playlist(&self, pl: &Playlist, tracks: Vec<Track>, what: String) {
@@ -386,7 +447,7 @@ mod tests {
         let track = |i: u32| crate::api::parse_track(&serde_json::json!({"id": i, "title": format!("Track {i}")})).unwrap();
         let tracks: Vec<_> = (1..=12).map(track).collect();
         let net = Net::new(Api::new(""), "test".into(), Arc::new(|| {}));
-        let slot = |data| Slot { data: Some(Ok(Arc::new(data))), loading: false, refresh_again: false, at: Instant::now() };
+        let slot = |data| Slot { data: Some(Ok(Arc::new(data))), loading: false, ..Slot::pending() };
         let collection = Collection { likes_count: 12, likes_preview: tracks[..8].to_vec(), ..Default::default() };
         let list = ListData { kind: ListKind::Likes, title: String::new(), covers: vec![], tracks, playlist: None, album: None, artist: None };
         {
@@ -425,6 +486,41 @@ mod tests {
         net.store.lock().unwrap().get_mut("collection").unwrap().loading = true;
         net.like_saved(&track(78), true);
         assert!(net.store.lock().unwrap()["collection"].refresh_again);
+    }
+
+    #[test]
+    fn forgotten_response_cannot_resurrect_or_replace_a_request() {
+        let stale = Slot::pending().request;
+        assert_eq!(Slot::complete(None, &stale, Err("offline".into())), Completion::Stale);
+        let mut current = Slot::pending();
+        assert_eq!(Slot::complete(Some(&mut current), &stale, Err("offline".into())), Completion::Stale);
+        assert!(current.loading && current.data.is_none());
+    }
+
+    #[test]
+    fn retry_discards_only_failed_entries_and_preserves_a_good_snapshot() {
+        let net = Net::new(Api::new(""), "test".into(), Arc::new(|| {}));
+        let mut active = Slot::pending();
+        let request = active.request.clone();
+        active.refresh_again = true;
+        assert_eq!(Slot::complete(Some(&mut active), &request, Err("stale".into())), Completion::Reload);
+        assert!(active.loading && active.data.is_none());
+        let data = Arc::new(Data::Playlists(Vec::new()));
+        Slot::complete(Some(&mut active), &request, Ok(data.clone()));
+        Slot::complete(Some(&mut active), &request, Err("again".into()));
+        let mut failed = Slot::pending();
+        let request = failed.request.clone();
+        Slot::complete(Some(&mut failed), &request, Err("offline".into()));
+        {
+            let mut store = net.store.lock().unwrap();
+            store.insert("done".into(), active);
+            store.insert("failed".into(), failed);
+            store.insert("loading".into(), Slot::pending());
+        }
+        net.clear_errors();
+        assert!(net.peek("failed").is_none());
+        assert!(net.peek("loading").is_some());
+        assert!(Arc::ptr_eq(&net.get("done").unwrap().unwrap(), &data));
     }
 
     #[test]

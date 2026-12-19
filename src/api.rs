@@ -16,6 +16,21 @@ use crate::stream::{AUDIO_TOO_LARGE, MAX_AUDIO_BYTES};
 pub const WAVE: &str = "user:onyourwave";
 pub const STOPPED: &str = "остановлено";
 const STREAM_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const LOGIN_REQUIRED: &str = "Сессия истекла. Войдите в Яндекс ID ещё раз.";
+pub(crate) const ACCOUNT_DENIED: &str = "Яндекс не разрешил доступ. Проверьте права приложения.";
+const METADATA_TIMEOUT: Duration = Duration::from_secs(25);
+const ACCOUNT_TIMEOUT: Duration = Duration::from_secs(12);
+const MAX_METADATA: u64 = 32 * 1024 * 1024;
+
+fn read_metadata(body: impl std::io::Read, size: Option<u64>, limit: u64) -> Res<String> {
+    use std::io::Read as _;
+    const LARGE: &str = "Ответ сервера слишком большой";
+    if size.is_some_and(|len| len > limit) { return Err(LARGE.into()); }
+    let mut bytes = Vec::new();
+    body.take(limit + 1).read_to_end(&mut bytes).map_err(|_| "сеть: ответ прерван".to_string())?;
+    if bytes.len() as u64 > limit { return Err(LARGE.into()); }
+    String::from_utf8(bytes).map_err(|_| "Некорректная кодировка ответа".into())
+}
 
 pub type Res<T> = Result<T, String>;
 
@@ -358,6 +373,7 @@ pub struct Api {
     test_base: Option<String>,
     http: Client,
     token: String,
+    guest: bool,
 }
 
 fn s(v: Option<&Value>) -> Option<String> {
@@ -1125,6 +1141,12 @@ fn find_variant<'a>(arr: &'a [Value], key: &VariantKey) -> Option<&'a Value> {
     arr.iter().find(|x| variant_key(x) == *key)
 }
 
+fn pick_preview(arr: &[Value]) -> Option<&Value> {
+    arr.iter()
+        .filter(|item| item.get("preview").and_then(Value::as_bool) == Some(true))
+        .max_by_key(|item| (item["codec"] == "mp3", item["bitrateInKbps"].as_u64().unwrap_or_default()))
+}
+
 fn pick_variant(arr: &[Value], quality: u8) -> Option<&Value> {
     let rank = |x: &&Value| {
         (
@@ -1151,6 +1173,18 @@ pub struct StreamUrl {
 }
 
 impl StreamUrl {
+    pub(crate) fn preview_duration(&self, bytes: Option<u64>) -> Option<Duration> {
+        let Again::Variant(key) = &self.again else { return None };
+        if !key.preview { return None; }
+        // Some preview MP3s omit the Xing/VBRI frame count. CBR size is
+        // available as soon as the response arrives, without reading ahead.
+        let seconds = bytes.filter(|&n| n > 0 && key.bitrate > 0)
+            .map(|n| n as f64 * 8.0 / (key.bitrate as f64 * 1000.0))
+            .filter(|s| (0.1..=31.0).contains(s))
+            .unwrap_or(30.0);
+        Some(Duration::from_secs_f64(seconds))
+    }
+
     pub(crate) fn expects_flac(&self) -> bool {
         let codec = match &self.again {
             Again::Variant(key) => &key.codec,
@@ -1192,22 +1226,40 @@ fn parse_liked_waves(v: &Value) -> Option<std::collections::HashSet<String>> {
 fn collect_artist_tracks(mut fetch: impl FnMut(usize) -> Res<Value>) -> Res<Vec<Track>> {
     let mut tracks = Vec::new();
     let mut received = 0;
-    let mut previous = None;
+    let mut seen_pages = std::collections::HashSet::new();
     for page in 0.. {
         let data = fetch(page)?;
         let Some(items) = data.get("tracks").and_then(Value::as_array) else { break };
-        if items.is_empty() || previous.as_ref() == Some(items) {
+        let batch: Vec<_> = items.iter().filter_map(parse_track).collect();
+        if items.is_empty() || !seen_pages.insert(batch.iter().map(|t| t.id.clone()).collect::<Vec<_>>()) {
             break;
         }
         received += items.len();
-        tracks.extend(items.iter().filter_map(parse_track));
+        tracks.extend(batch);
         let total = data.pointer("/pager/total").and_then(Value::as_u64);
         if total.map_or(items.len() < 100, |total| received as u64 >= total) {
             break;
         }
-        previous = Some(items.clone());
     }
     Ok(tracks)
+}
+
+fn chart_tracks(chart: &Value) -> Vec<ChartTrack> {
+    chart
+        .pointer("/chart/tracks")
+        .and_then(|t| t.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| {
+                    Some(ChartTrack {
+                        track: parse_track(x.get("track")?)?,
+                        position: x.pointer("/chart/position").and_then(|p| p.as_u64()).unwrap_or(0) as u32,
+                        progress: x.pointer("/chart/progress").and_then(|p| p.as_str()).unwrap_or("same").to_string(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 impl Api {
@@ -1220,7 +1272,7 @@ impl Api {
             .build()
             .expect("http client");
         Api {
-            http, token: token.trim().to_string(),
+            http, token: token.trim().to_string(), guest: false,
             #[cfg(test)]
             test_base: None,
         }
@@ -1230,7 +1282,16 @@ impl Api {
     pub(crate) fn local_server(base: String) -> Self {
         let http = Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(5)).build().unwrap();
-        Self { test_base: Some(base), http, token: String::new() }
+        Self { test_base: Some(base), http, token: String::new(), guest: false }
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn guest() -> Self {
+        Self { guest: true, ..Self::new("") }
+    }
+
+    pub(crate) fn is_guest(&self) -> bool {
+        self.guest
     }
 
     pub fn token(&self) -> &str {
@@ -1288,21 +1349,31 @@ impl Api {
     }
 
     fn send_text(&self, rb: RequestBuilder) -> Res<(reqwest::StatusCode, String)> {
-        let resp = rb.send().map_err(|e| format!("сеть: {}", crate::config::chain(&e.without_url())))?;
+        let mut request = rb.build().map_err(|_| "Некорректный запрос".to_string())?;
+        if self.guest && (request.method() != Method::GET || request.headers().contains_key(reqwest::header::AUTHORIZATION)) {
+            return Err("Для этого действия нужен вход".into());
+        }
+        request.timeout_mut().get_or_insert(METADATA_TIMEOUT);
+        let resp = self.http.execute(request).map_err(|e| format!("сеть: {}", crate::config::chain(&e.without_url())))?;
         let status = resp.status();
-        let text = resp.text().map_err(|e| format!("сеть: {}", crate::config::chain(&e.without_url())))?;
+        let size = resp.content_length();
+        let text = read_metadata(resp, size, MAX_METADATA)?;
         Ok((status, text))
     }
 
     fn send(&self, rb: RequestBuilder) -> Res<Value> {
         let (status, text) = self.send_text(rb)?;
+        Self::parse_result(status, &text)
+    }
+
+    fn parse_result(status: reqwest::StatusCode, text: &str) -> Res<Value> {
         if !status.is_success() {
             if status.as_u16() == 401 || status.as_u16() == 403 {
                 return Err(format!("нет доступа (HTTP {status}) — токен не подошёл или истёк"));
             }
             return Err(format!("HTTP {status}"));
         }
-        let v: Value = serde_json::from_str(&text).map_err(|_| format!("HTTP {status}: неожиданный формат ответа"))?;
+        let v: Value = serde_json::from_str(text).map_err(|_| format!("HTTP {status}: неожиданный формат ответа"))?;
         Ok(v.get("result").cloned().unwrap_or(Value::Null))
     }
 
@@ -1311,9 +1382,19 @@ impl Api {
     }
 
     pub fn account(&self) -> Res<Account> {
-        let v = self.get("/account/status", &[])?;
+        let (status, body) = self.send_text(self.req(Method::GET, "/account/status").timeout(ACCOUNT_TIMEOUT))?;
+        Self::parse_account(status, &body)
+    }
+
+    fn parse_account(status: reqwest::StatusCode, body: &str) -> Res<Account> {
+        match status.as_u16() {
+            401 => return Err(LOGIN_REQUIRED.into()),
+            403 => return Err(ACCOUNT_DENIED.into()),
+            _ => {}
+        }
+        let v = Self::parse_result(status, body)?;
         let acc = v.get("account").ok_or("в ответе нет account")?;
-        let uid = s(acc.get("uid")).ok_or("Яндекс не узнал токен — нужно войти заново")?;
+        let uid = s(acc.get("uid")).filter(|id| !id.is_empty()).ok_or("в ответе нет uid")?;
         Ok(Account {
             uid,
             login: str_of(acc, "login"),
@@ -1399,33 +1480,37 @@ impl Api {
     }
 
     pub fn search_landing(&self) -> Res<SearchLanding> {
-        let sug = self.get_raw("/search/suggestions/q2v").unwrap_or_default();
-        let chart = self.get_raw("/landing/block/chart").unwrap_or_default();
+        if self.guest {
+            let chart = self.get_raw("/landing3/chart")?;
+            return Ok(SearchLanding { chart: chart_tracks(&chart), ..Default::default() });
+        }
+        // These shelves are independent. Limit concurrent requests to three,
+        // keep successful sections and leave the search field usable on errors.
+        let fetch = |path| self.send_raw(self.desktop_req(Method::GET, path)
+            .timeout(Duration::from_secs(8))).ok();
+        let shelves = std::thread::scope(|scope| {
+            let popular = scope.spawn(|| [fetch("/search/suggestions/q2v"), fetch("/landing/block/chart")]);
+            let featured = scope.spawn(|| [fetch("/landing/block/mixes/mixes_music"), fetch("/landing/block/editorial/compilation/foreign")]);
+            let [new_pl, history] = [fetch("/landing-blocks/new-playlists"), fetch("/landing-blocks/history")];
+            let [sug, chart] = popular.join().unwrap_or_default();
+            let [mixes, missed] = featured.join().unwrap_or_default();
+            [sug, chart, mixes, missed, new_pl, history]
+        });
+        if shelves.iter().all(Option::is_none) {
+            return Err("Не удалось загрузить разделы поиска".into());
+        }
+        let [sug, chart, mixes, missed, new_pl, history] = shelves.map(Option::unwrap_or_default);
         Ok(SearchLanding {
             suggestions: sug
                 .get("items")
                 .and_then(|i| i.as_array())
                 .map(|a| a.iter().filter_map(|x| x.get("query")?.as_str().map(String::from)).collect())
                 .unwrap_or_default(),
-            mixes: cards(&self.get_raw("/landing/block/mixes/mixes_music")?),
-            missed: cards(&self.get_raw("/landing/block/editorial/compilation/foreign").unwrap_or_default()),
-            new_playlists: cards(&self.get_raw("/landing-blocks/new-playlists").unwrap_or_default()),
-            chart: chart
-                .pointer("/chart/tracks")
-                .and_then(|t| t.as_array())
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|x| {
-                            Some(ChartTrack {
-                                track: parse_track(x.get("track")?)?,
-                                position: x.pointer("/chart/position").and_then(|p| p.as_u64()).unwrap_or(0) as u32,
-                                progress: x.pointer("/chart/progress").and_then(|p| p.as_str()).unwrap_or("same").to_string(),
-                            })
-                        })
-                        .collect()
-                })
-                .unwrap_or_default(),
-            history: cards(&self.get_raw("/landing-blocks/history").unwrap_or_default()),
+            mixes: cards(&mixes),
+            missed: cards(&missed),
+            new_playlists: cards(&new_pl),
+            chart: chart_tracks(&chart),
+            history: cards(&history),
         })
     }
 
@@ -2157,6 +2242,7 @@ impl Api {
 
 
     pub(crate) fn stream_url(&self, track_id: &str, quality: u8) -> Res<StreamUrl> {
+        if self.guest { return self.stream_url_legacy(track_id, quality); }
         if quality == 0 {
             match self.file_info(track_id, "lossless", "flac-mp4,flac") {
                 Ok((codec, url)) if codec.starts_with("flac") => {
@@ -2170,6 +2256,7 @@ impl Api {
     }
 
     pub(crate) fn mp3_url(&self, track_id: &str, quality: u8) -> Res<StreamUrl> {
+        if self.guest { return self.stream_url_legacy(track_id, quality); }
         match self.stream_url_legacy(track_id, quality) {
             Ok(u) => Ok(u),
             Err(e1) => self
@@ -2211,7 +2298,11 @@ impl Api {
     fn stream_url_legacy(&self, track_id: &str, quality: u8) -> Res<StreamUrl> {
         let v = self.get(&format!("/tracks/{track_id}/download-info"), &[])?;
         let arr = v.as_array().ok_or("пустой download-info")?;
-        let pick = pick_variant(arr, quality).ok_or("нет вариантов загрузки")?;
+        let pick = if self.guest {
+            pick_preview(arr).ok_or("Фрагмент недоступен. Войдите в Яндекс ID")?
+        } else {
+            pick_variant(arr, quality).ok_or("нет вариантов загрузки")?
+        };
         let key = variant_key(pick);
         let codec = key.codec.to_uppercase();
         let format = match key.bitrate {
@@ -2219,6 +2310,7 @@ impl Api {
             kbps => format!("{codec} {kbps}"),
         };
         let info_url = pick.get("downloadInfoUrl").and_then(|u| u.as_str()).ok_or("нет downloadInfoUrl")?;
+        let format = if key.preview { format!("Фрагмент · {format}") } else { format };
         Ok(StreamUrl { url: self.mp3_from_info(info_url)?, format, again: Again::Variant(key) })
     }
 
@@ -2234,6 +2326,7 @@ impl Api {
     }
 
     fn file_info(&self, track_id: &str, quality: &str, codecs: &str) -> Res<(String, String)> {
+        if self.guest { return Err("Для загрузки нужен вход".into()); }
         let ts = now().as_secs().to_string();
         let transports = "raw";
         let mut sg = sign(&format!("{ts}{track_id}{quality}{codecs}{transports}").replace(',', ""))?;
@@ -2316,6 +2409,84 @@ impl Api {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn metadata_limits_apply_even_without_a_trustworthy_content_length() {
+        let data = b"test";
+        assert_eq!(read_metadata(&data[..], None, 4).unwrap(), "test");
+        assert!(read_metadata(&data[..], Some(5), 4).is_err());
+        assert!(read_metadata(&data[..], Some(2), 3).is_err());
+        assert!(read_metadata(&data[..], None, 3).is_err());
+        assert!(read_metadata(&[255][..], None, 4).is_err());
+    }
+
+    #[test]
+    fn only_preview_streams_use_a_bounded_duration_hint() {
+        let variant = |preview, bitrate| StreamUrl {
+            url: String::new(),
+            format: String::new(),
+            again: Again::Variant(VariantKey { codec: "mp3".into(), preview, bitrate }),
+        };
+        assert_eq!(variant(false, 128).preview_duration(Some(160_000)), None);
+        assert_eq!(variant(true, 128).preview_duration(Some(160_000)), Some(Duration::from_secs(10)));
+        assert_eq!(variant(true, 0).preview_duration(None), Some(Duration::from_secs(30)));
+        assert_eq!(variant(true, 1).preview_duration(Some(u64::MAX)), Some(Duration::from_secs(30)));
+    }
+
+    #[test]
+    fn guest_requires_an_explicit_preview_and_cannot_modify_an_account() {
+        let choices = [
+            json!({"codec":"mp3","bitrateInKbps":320,"preview":false}),
+            json!({"codec":"mp3","bitrateInKbps":320}),
+            json!({"codec":"mp3","bitrateInKbps":64,"preview":true}),
+        ];
+        assert!(pick_preview(&choices[..2]).is_none());
+        assert_eq!(pick_preview(&choices), Some(&choices[2]));
+        let guest = Api::guest();
+        assert!(guest.token().is_empty());
+        assert_eq!(guest.send_text(guest.req(Method::POST, "/account/settings")).unwrap_err(), "Для этого действия нужен вход");
+        let req = guest.req(Method::GET, "/account/status").header("Authorization", "unwanted");
+        assert!(guest.send_text(req).is_err());
+    }
+
+
+    #[test]
+    fn search_keeps_reachable_shelves_and_reports_a_total_outage() {
+        use std::io::{BufRead, BufReader, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let api = Api::local_server(format!("http://{}", server.local_addr().unwrap()));
+        let worker = std::thread::spawn(move || {
+            for _ in 0..6 {
+                let (mut stream, _) = server.accept().unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                let mut lines = BufReader::new(&stream).lines();
+                let request = lines.next().unwrap().unwrap();
+                for line in lines {
+                    if line.unwrap().is_empty() { break; }
+                }
+                let (status, body) = if request.starts_with("GET /search/suggestions/q2v ") {
+                    ("200 OK", r#"{"items":[{"query":"Chopin"}]}"#)
+                } else {
+                    ("503 Service Unavailable", "")
+                };
+                write!(stream, "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+            }
+        });
+        let result = api.search_landing().unwrap();
+        worker.join().unwrap();
+        assert_eq!(result.suggestions, ["Chopin"]);
+        assert!(result.mixes.is_empty());
+        assert!(api.search_landing().is_err());
+    }
+
+    #[test]
+    fn artist_catalog_stops_on_a_page_cycle_even_when_metadata_changes() {
+        let tracks = collect_artist_tracks(|page| {
+            assert!(page < 3, "unbounded pagination");
+            Ok(json!({"tracks":[{"id":page % 2 + 1, "title":format!("page {page}")}],"pager":{"total":100}}))
+        }).unwrap();
+        assert_eq!(tracks.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["1", "2"]);
+    }
 
     #[test]
     fn artist_catalog_keeps_server_order_beyond_ten_pages() {
@@ -2511,4 +2682,20 @@ mod tests {
         assert!(url.ends_with("/1700000000/x/y"), "{url}");
         assert_eq!(url, direct_mp3(xml).unwrap());
     }
+}
+
+#[test]
+fn account_rejection_is_distinct_from_malformed_and_temporary_responses() {
+    use reqwest::StatusCode as Code;
+    assert_eq!(Api::parse_account(Code::UNAUTHORIZED, "").err().as_deref(), Some(LOGIN_REQUIRED));
+    assert_eq!(Api::parse_account(Code::FORBIDDEN, "").err().as_deref(), Some(ACCOUNT_DENIED));
+    for (status, body) in [(Code::OK, "bad"), (Code::OK, r#"{"result":{"account":{}}}"#), (Code::BAD_GATEWAY, "")] {
+        let err = Api::parse_account(status, body).err().unwrap();
+        assert_ne!(err, LOGIN_REQUIRED);
+        assert_ne!(err, ACCOUNT_DENIED);
+    }
+    let body = r#"{"result":{"account":{"uid":12345},"plus":{"hasPlus":true}}}"#;
+    let account = Api::parse_account(Code::OK, body).unwrap();
+    assert_eq!(account.uid, "12345");
+    assert!(account.has_plus);
 }

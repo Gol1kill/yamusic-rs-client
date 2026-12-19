@@ -33,7 +33,7 @@ fn client() -> Result<&'static reqwest::blocking::Client, String> {
             .https_only(true)
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(20))
-            .connect_timeout(Duration::from_secs(10))
+            .connect_timeout(Duration::from_secs(6))
             .build()
             .map_err(|e| format!("HTTP-клиент OAuth: {e}"))
     }).as_ref().map_err(Clone::clone)
@@ -79,6 +79,11 @@ fn device_client() -> Result<(&'static str, &'static str), String> {
     }
 }
 
+#[cfg(windows)]
+pub fn device_configured() -> bool {
+    device_client().is_ok()
+}
+
 pub fn device_code() -> Result<DeviceCode, String> {
     let (client_id, _) = device_client()?;
     let id = device_id();
@@ -100,9 +105,12 @@ pub fn device_code() -> Result<DeviceCode, String> {
 }
 
 fn token_from(v: &Value) -> Option<Token> {
+    let credential = |key| v.get(key)?.as_str()
+        .filter(|value| !value.is_empty() && value.bytes().all(|b| b.is_ascii_graphic()))
+        .map(str::to_owned);
     Some(Token {
-        access: v.get("access_token")?.as_str()?.to_string(),
-        refresh: v.get("refresh_token").and_then(|x| x.as_str()).map(String::from),
+        access: credential("access_token")?,
+        refresh: credential("refresh_token"),
         expires_in: v.get("expires_in").and_then(|x| x.as_u64()),
     })
 }
@@ -182,4 +190,16 @@ pub fn refresh(refresh_token: &str, account_client: Option<&str>) -> Result<Toke
     }
     let v = post(&form, "/token")?;
     token_from(&v).ok_or_else(|| "не удалось продлить вход".to_string())
+}
+
+#[test]
+fn oauth_credentials_cannot_be_empty_or_contain_controls() {
+    for value in ["", " ", "part one", "part\nother"] {
+        assert!(token_from(&serde_json::json!({"access_token":value})).is_none());
+    }
+    let raw = serde_json::json!({"access_token":"example","refresh_token":"","expires_in":3600});
+    let token = token_from(&raw).unwrap();
+    assert_eq!(token.access, "example");
+    assert!(token.refresh.is_none());
+    assert_eq!(token.expires_in, Some(3600));
 }

@@ -351,7 +351,7 @@ impl Ctx {
     fn hotkey(self: &Rc<Self>, a: Action) -> bool {
         let ui = self.ui();
         let app = ui.global::<App>();
-        if app.get_logged_out() || (app.get_mini() && matches!(a, Action::Fullscreen | Action::Close)) {
+        if app.get_logged_out() || app.get_startup_loading() || app.get_preparing() || (app.get_mini() && matches!(a, Action::Fullscreen | Action::Close)) {
             return false;
         }
         let s = self.player.state();

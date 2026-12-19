@@ -1,6 +1,6 @@
 
 import { Theme } from "theme.slint";
-import { Icons, MaterialIcons, Icon, NavCircle, PillButton, ScrollBar } from "widgets.slint";
+import { MaterialIcons, Icon, NavCircle, PillButton, ScrollBar } from "widgets.slint";
 import { T, App } from "state.slint";
 import { Tab } from "rows.slint";
 import { CardTile, Shelf } from "shelf.slint";
@@ -48,7 +48,7 @@ export component GridPage inherits Rectangle {
             x: parent.width - pad - self.width;
             y: 21px;
             text: App.grid-label-popular ? T.t("По популярности") : T.t("По дате выхода");
-            icon: Icons.arrow-down-tiny;
+            icon: MaterialIcons.down;
             has-icon: true;
             clicked => { App.open-label-sort(self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height); }
         }
@@ -87,7 +87,7 @@ export component GridPage inherits Rectangle {
                 alignment: start;
                 PillButton {
                     text: T.t("Поделиться");
-                    icon: Icons.m-share;
+                    icon: MaterialIcons.share;
                     has-icon: true;
                     clicked => { App.share-label(); }
                 }
@@ -107,7 +107,7 @@ export component GridPage inherits Rectangle {
                 border-radius: 6px;
                 background: create-ta.has-hover ? Theme.state-hover : Theme.hover-layer;
                 animate background { duration: App.motion ? 150ms : 0ms; }
-                Icon { source: Icons.add-large; size: 38px; colorize: Theme.on-surface-variant; }
+                Icon { source: MaterialIcons.add; size: 38px; colorize: Theme.on-surface-variant; }
             }
             Text {
                 y: flick.size + 9px;

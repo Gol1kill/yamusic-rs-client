@@ -56,24 +56,15 @@ fn playback_context(group: &Group, index: usize) -> Option<(ListKind, &str, Stri
 }
 
 impl Ctx {
-    pub(super) fn enter_history(self: &Rc<Self>) {
-        if let Some(net) = self.st.borrow().net.clone() {
-            if net.peek("history").is_some() {
-                net.refresh("history");
-            }
-        }
-        self.refresh_history();
-    }
-
     pub(super) fn refresh_history(self: &Rc<Self>) {
         let ui = self.ui();
         let app = ui.global::<App>();
         let Some(net) = self.st.borrow().net.clone() else { return };
         match net.get("history") {
             None => app.set_hist_loading(HS.with(|h| h.borrow().shown.is_none())),
-            Some(Err(e)) => {
+            Some(Err(_)) => {
                 app.set_hist_loading(false);
-                self.toast(format!("Не удалось загрузить историю: {e}"));
+                app.set_page_error(crate::i18n::tr("Не удалось загрузить историю").into());
             }
             Some(Ok(data)) => {
                 app.set_hist_loading(false);
@@ -205,6 +196,14 @@ impl Ctx {
     fn hist_cover(self: &Rc<Self>, i: usize) {
         let Some((data, row)) = self.hist_row(i) else { return };
         let Some(model) = HS.with(|h| h.borrow().model.clone()) else { return };
+        if i.is_multiple_of(6) {
+            let size = self.size_for(40.0);
+            for j in (i + 6..i + 18).rev() {
+                if let Some(url) = self.history_track(j).and_then(|track| track.cover_url(size)) {
+                    self.images.get_cancellable(&url, size, |_| {});
+                }
+            }
+        }
         let far = HS.with(|h| h.borrow_mut().covers.touch(i));
         if let Some((far, mut r)) = far.and_then(|far| Some((far, model.row_data(far)?))) {
             r.cover = Image::default();

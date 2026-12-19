@@ -1,6 +1,6 @@
 
 import { Theme } from "theme.slint";
-import { Icons, MaterialIcons, Icon, Cover, Pic, Shimmer, ExplicitMark, NavCircle, ScrollBar, CarouselMemory } from "widgets.slint";
+import { MaterialIcons, Icon, Cover, Pic, Shimmer, ExplicitMark, NavCircle, ScrollBar, CarouselMemory } from "widgets.slint";
 import { T, App, LBlock, LCard, LTab, ChartRow, TrackItem } from "state.slint";
 import { TrackRow, ChartLine } from "rows.slint";
 import { CarouselArrow, CardPlay, PlaylistCardActions } from "shelf.slint";
@@ -40,7 +40,7 @@ component LHeader inherits Rectangle {
     if block.more: Icon {
         x: tx + title.width + 4px;
         y: title.y + 3px;
-        source: Icons.arrow-right;
+        source: MaterialIcons.chevron-right;
         size: 24px;
         colorize: Theme.on-surface-variant;
     }
@@ -70,8 +70,8 @@ component LHeader inherits Rectangle {
         y: has-cover ? 4px : -2px;
         height: 31px;
         spacing: 10px;
-        CarouselArrow { icon: Icons.arrow-left-small; enabled: root.can-back; clicked => { root.back(); } }
-        CarouselArrow { icon: Icons.arrow-right-small; enabled: root.can-forward; clicked => { root.forward(); } }
+        CarouselArrow { icon: MaterialIcons.chevron-left; enabled: root.can-back; clicked => { root.back(); } }
+        CarouselArrow { icon: MaterialIcons.chevron-right; enabled: root.can-forward; clicked => { root.forward(); } }
     }
     if block.can-hide && App.landing-hover == root.index: CarouselArrow {
         x: root.width - (arrows ? 72px + 41px : 31px);
@@ -151,7 +151,7 @@ component LTile inherits Rectangle {
         x: 2px;
         y: root.size + 31px;
         size: 20px;
-        source: card.trend == 2 ? Icons.chart-up : card.trend == 3 ? Icons.chart-down : card.trend == 4 ? Icons.chart-new : Icons.chart-same;
+        source: card.trend == 2 ? MaterialIcons.chart-up : card.trend == 3 ? MaterialIcons.chart-down : card.trend == 4 ? MaterialIcons.chart-new : MaterialIcons.chart-same;
         colorize: card.trend == 2 ? Theme.success : card.trend == 3 ? Theme.error : card.trend == 4 ? Theme.primary : Theme.on-surface-variant;
     }
     property <length> tx: chart ? 32px : 0px;
@@ -200,7 +200,7 @@ component LTile inherits Rectangle {
         height: 20px;
         spacing: 0px;
         alignment: start;
-        Icon { y: -1px; source: Icons.like-variant; size: 20px; colorize: Theme.on-surface-variant; }
+        Icon { y: -1px; source: MaterialIcons.like; size: 20px; colorize: Theme.on-surface-variant; }
         Text {
             text: card.likes;
             vertical-alignment: center;
@@ -270,7 +270,7 @@ component LikesHistory inherits Rectangle {
             height: 58px;
             border-radius: 8px;
             background: Theme.surface-container-highest;
-            Icon { source: Icons.history-m; size: 32px; colorize: Theme.on-surface; }
+            Icon { source: MaterialIcons.history; size: 32px; colorize: Theme.on-surface; }
         }
         t := Text {
             x: 82px;
@@ -282,7 +282,7 @@ component LikesHistory inherits Rectangle {
             font-weight: 700;
             color: Theme.on-surface;
         }
-        Icon { x: 82px + min(t.width, t.preferred-width) + 4px; y: 19px; source: Icons.arrow-right; size: 24px; colorize: Theme.on-surface-variant; }
+        Icon { x: 82px + min(t.width, t.preferred-width) + 4px; y: 19px; source: MaterialIcons.chevron-right; size: 24px; colorize: Theme.on-surface-variant; }
         Text {
             x: 82px;
             y: 44px;
@@ -335,7 +335,7 @@ component AlbumPromo inherits Rectangle {
                     HorizontalLayout {
                         alignment: center;
                         spacing: 4px;
-                        Icon { y: 14px; source: Icons.play-xxs; size: 20px; colorize: #000000; }
+                        Icon { y: 14px; source: MaterialIcons.play; size: 20px; colorize: #000000; }
                         Text { vertical-alignment: center; text: T.t("Слушать"); font-size: Theme.font-size-label-m; font-weight: 500; color: #000000; }
                     }
                     TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { App.landing-play(root.index, i); } }
@@ -395,7 +395,7 @@ component ReleaseCard inherits Rectangle {
         height: 32px;
         border-radius: 16px;
         background: pta.has-hover ? #ffffff3d : #00000012;
-        Icon { source: Icons.play-filled-m; size: 32px; colorize: #ffffff; }
+        Icon { source: MaterialIcons.play; size: 32px; colorize: #ffffff; }
         pta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.play(); } }
     }
 }
@@ -504,7 +504,7 @@ component VibeButton inherits Rectangle {
         height: 20px;
         alignment: center;
         spacing: 4px;
-        Icon { source: Icons.play-xxs; size: 20px; colorize: #ffffff; }
+        Icon { source: MaterialIcons.play; size: 20px; colorize: #ffffff; }
         Text {
             vertical-alignment: center;
             text: card.title;
@@ -924,7 +924,7 @@ component Donations inherits Rectangle {
                 HorizontalLayout {
                     alignment: center;
                     spacing: 4px;
-                    Icon { y: 11px; source: Icons.ruble; size: 18px; colorize: Theme.on-surface; }
+                    Text { text: "₽"; vertical-alignment: center; font-size: 16px; font-weight: 600; color: Theme.on-surface; }
                     Text { vertical-alignment: center; text: T.t("Поддержать"); font-size: Theme.font-size-label-m; font-weight: 500; color: Theme.on-surface; }
                 }
                 dta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { App.landing-open(root.index, i); } }
@@ -986,7 +986,7 @@ component Special inherits Rectangle {
         border-bottom-right-radius: 12px;
         background: #00000014;
         Text { x: 6px; text: T.t("Реклама"); font-size: 12px; font-weight: 500; color: Theme.on-surface; }
-        Icon { x: 59px; source: Icons.more-small; size: 18px; colorize: Theme.on-surface; }
+        Icon { x: 59px; source: MaterialIcons.more; size: 18px; colorize: Theme.on-surface; }
     }
 }
 
@@ -1044,7 +1044,7 @@ component ContinueListen inherits Rectangle {
             font-weight: 700;
             color: #ffffff;
         }
-        Icon { x: ct.x + ct.width + 4px; y: ct.y; source: Icons.arrow-right; size: 24px; colorize: #ffffff80; }
+        Icon { x: ct.x + ct.width + 4px; y: ct.y; source: MaterialIcons.chevron-right; size: 24px; colorize: #ffffff80; }
         if last: Text {
             x: 82px;
             y: 44px;
@@ -1063,7 +1063,7 @@ component ContinueListen inherits Rectangle {
             height: 32px;
             border-radius: 16px;
             background: #ffffff;
-            Icon { source: Icons.play-xxs; size: 20px; colorize: c.bg; }
+            Icon { source: MaterialIcons.play; size: 20px; colorize: c.bg; }
             TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { App.landing-play(root.index, i); } }
         }
     }
@@ -1093,7 +1093,7 @@ component ItemList inherits Rectangle {
         Icon {
             x: name.width + 4px;
             y: 1px;
-            source: Icons.arrow-right;
+            source: MaterialIcons.chevron-right;
             size: 24px;
             colorize: Theme.on-surface-variant;
         }
@@ -1300,9 +1300,13 @@ export component ChartPage inherits Rectangle {
         width: root.width;
         height: root.height - self.y;
         content-height: root.rows-top + App.chart-rows.length * 56px + 46px;
-        for r[i] in App.chart-rows: Rectangle {
+        property <int> first: max(0, floor((-self.content-y - root.rows-top) / 56px) - 2);
+        property <int> count: max(0, min(App.chart-rows.length - self.first, ceil(self.height / 56px) + 10));
+        for slot in flick.count: Rectangle {
+            property <int> idx: flick.first + slot;
+            property <ChartRow> r: App.chart-rows[idx];
             x: root.pad;
-            y: root.rows-top + i * 56px;
+            y: root.rows-top + idx * 56px;
             width: root.width - 2 * root.pad;
             height: 56px;
             visible: self.y + flick.content-y > -60px && self.y + flick.content-y < flick.height + 60px;
@@ -1322,7 +1326,7 @@ export component ChartPage inherits Rectangle {
                 x: 12px;
                 y: 30px;
                 size: 20px;
-                source: r.trend == 2 ? Icons.chart-up : r.trend == 3 ? Icons.chart-down : r.trend == 4 ? Icons.chart-new : Icons.chart-same;
+                source: r.trend == 2 ? MaterialIcons.chart-up : r.trend == 3 ? MaterialIcons.chart-down : r.trend == 4 ? MaterialIcons.chart-new : MaterialIcons.chart-same;
                 colorize: r.trend == 2 ? Theme.success : r.trend == 3 ? Theme.error : r.trend == 4 ? Theme.primary : Theme.on-surface-variant;
             }
             row := TrackRow {
@@ -1330,10 +1334,10 @@ export component ChartPage inherits Rectangle {
                 width: parent.width - 44px - 9px;
                 item: r.item;
                 block: "chart-page";
-                index: i;
+                index: idx;
                 background: transparent;
-                play => { App.chart-play(i); }
-                like => { App.chart-like(i); }
+                play => { App.chart-play(idx); }
+                like => { App.chart-like(idx); }
             }
         }
         if App.chart-loading: Rectangle {

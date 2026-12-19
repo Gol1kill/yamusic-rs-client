@@ -89,6 +89,7 @@ pub struct Shared {
     pub shuffle: bool,
     pub error: Option<(String, Instant)>,
     pub resumed: bool,
+    pub resume_pending: bool,
     pub format: String,
 }
 
@@ -99,6 +100,8 @@ pub enum Loudness {
 }
 
 pub enum Cmd {
+    #[cfg(windows)]
+    Guest(Api),
     Login(String),
     Logout,
     PlayPause,
@@ -412,10 +415,13 @@ fn load_track(api: &Api, t: &Track, quality: u8, prefetch: bool) -> Res<Audio> {
 fn open_track(api: &Api, t: &Track, link: StreamUrl, prefetch: bool) -> Res<Audio> {
     let expect_flac = link.expects_flac();
     let (first, format) = (api.open_from(&link.url, 0)?, link.format.clone());
+    let hint = link.preview_duration(first.content_length()).map(|duration| {
+        if t.duration_ms > 0 { duration.min(Duration::from_millis(t.duration_ms)) } else { duration }
+    });
     let (again, id) = (api.clone(), t.id.clone());
     let buf = Buf::download(first, prefetch, move |from| again.open_from(&again.stream_again(&id, &link)?, from))?;
     let dec = Decoded::open_stream(buf.reader(), expect_flac).map_err(|e| format!("не удалось декодировать: {e}"))?;
-    Ok((buf, dec, format))
+    Ok((buf, dec.with_duration_hint(hint), format))
 }
 
 struct Resume {
@@ -855,6 +861,7 @@ impl Engine {
     }
 
     fn send_feedback(&mut self, kind: &'static str, track: Option<&Track>, played: Option<f64>, defer: bool) {
+        if self.guest() { return; }
         let Some(station) = self.source.station().map(String::from) else { return };
         let Some(api) = self.api.clone() else { return };
         if self.session.is_empty() && kind == "radioStarted" {
@@ -1080,6 +1087,8 @@ impl Engine {
         self.likes_changed();
         let mut s = self.sh();
         s.status = status;
+        s.resume_pending = false;
+        s.resumed = false;
         s.error = None;
         s.login.clear();
         s.uid.clear();
@@ -1224,6 +1233,7 @@ impl Engine {
                     {
                         let mut s = self.sh();
                         s.status = Status::Ready;
+                        s.resume_pending = true;
                         s.uid = acc.uid.clone();
                         s.login = acc.login;
                         s.has_plus = acc.has_plus;
@@ -1258,14 +1268,17 @@ impl Engine {
                     self.sh().status = Status::Failed(e);
                 }
             },
-            Msg::Resume(_, res) => match res {
-                Ok(Some(r)) if self.paused && self.current.is_none() => self.apply_resume(r),
-                Ok(_) => self.fetch_batch(),
-                Err(e) => {
-                    log(format!("продолжение: {e}"));
-                    self.fetch_batch();
+            Msg::Resume(_, res) => {
+                self.sh().resume_pending = false;
+                match res {
+                    Ok(Some(r)) if self.paused && self.current.is_none() => self.apply_resume(r),
+                    Ok(_) => self.fetch_batch(),
+                    Err(e) => {
+                        log(format!("продолжение: {e}"));
+                        self.fetch_batch();
+                    }
                 }
-            },
+            }
             Msg::Likes(uid, _) if uid != self.uid => {}
             Msg::Likes(_, res) => match res {
                 Ok(ids) => self.merge_reactions(ids, Reaction::Like),
@@ -1340,8 +1353,23 @@ impl Engine {
         }
     }
 
+    fn guest(&self) -> bool {
+        self.api.as_ref().is_some_and(Api::is_guest)
+    }
+
     fn cmd(&mut self, c: Cmd) {
+        if self.guest() && matches!(c, Cmd::LikeTrack(..) | Cmd::Dislike(..) | Cmd::DislikeTrack(..)
+            | Cmd::Wave(_) | Cmd::TuneWave(_)) {
+            self.error("Для этого действия нужен вход");
+            return;
+        }
         match c {
+            #[cfg(windows)]
+            Cmd::Guest(api) => {
+                self.reset_account(Status::Ready);
+                self.api = Some(api);
+                self.sh().login = "Гость".into();
+            }
             Cmd::Login(token) => {
                 self.reset_account(Status::Connecting);
                 let api = Api::new(&token);
@@ -1439,6 +1467,7 @@ impl Engine {
                 }
                 self.queue.push_back(first);
                 self.queue.extend(order);
+                let after = if self.guest() { After::Loop } else { after };
                 self.list = Some(ListPlay { deferred: VecDeque::new(), all: tracks, after });
                 self.set_source(source);
                 self.advance(End::Skip);
@@ -1584,6 +1613,7 @@ impl Engine {
     }
 
     fn fetch_batch_with(&mut self, replace: bool) {
+        if self.guest() { return; }
         if self.fetching || self.list.is_some() || self.retry_at.is_some_and(|at| Instant::now() < at) {
             return;
         }
@@ -1936,7 +1966,7 @@ impl Engine {
             s.disliked = self.dislikes.lock().unwrap().contains(&t.id);
             s.track = Some(t.clone());
             s.position = 0.0;
-            s.duration = t.duration_ms as f32 / 1000.0;
+            s.duration = if self.guest() { 0.0 } else { t.duration_ms as f32 / 1000.0 };
             s.loading = true;
         }
         if self.prefetch.as_ref().is_some_and(|(key, _)| key.matches(&t.id)) {
@@ -1998,6 +2028,10 @@ impl Engine {
             self.sh().loading = false;
             return;
         }
+        if self.guest() {
+            // У фрагмента длительность трека из каталога не совпадает с аудиопотоком.
+            self.sh().duration = src.total_duration().map_or(0.0, |time| time.as_secs_f32());
+        }
         let fade_in = std::mem::take(&mut self.fade_in);
         buf.activate();
         let src = self.source(src, fade_in);
@@ -2048,6 +2082,7 @@ impl Engine {
     }
 
     fn ynison_now(&self) -> Option<crate::ynison::Now> {
+        if self.guest() { return None; }
         let current = self.current.as_ref()?;
         let (entity_type, entity_id) = match &self.source {
             Source::Wave => ("RADIO", WAVE.to_string()),
@@ -2290,6 +2325,21 @@ mod tests {
         assert!(engine.prefetching.is_some() && engine.prefetch.is_none());
         engine.handle(Msg::Prefetch { request: engine.prefetch_request, key, res: Ok(audio()) });
         assert!(engine.prefetching.is_none() && engine.prefetch.is_none() && engine.current_buf.is_none());
+    }
+
+    #[test]
+    fn guest_has_no_private_queue_sync_or_radio() {
+        let mut engine = Engine::new(mpsc::channel().0, Default::default(), Default::default(), Arc::new(|| {}), Default::default());
+        engine.cmd(Cmd::Guest(Api::guest()));
+        assert!(engine.guest());
+        assert_eq!(engine.sh().status, Status::Ready);
+        engine.fetch_batch();
+        assert!(!engine.fetching);
+        engine.current = crate::api::parse_track(&serde_json::json!({"id": 7, "title": "Sample"}));
+        assert!(engine.ynison_now().is_none());
+        engine.cmd(Cmd::Logout);
+        assert!(engine.api.is_none());
+        assert_eq!(engine.sh().status, Status::LoggedOut);
     }
 
     #[test]
@@ -2549,6 +2599,26 @@ mod tests {
         let likes = e.likes.lock().unwrap();
         assert!(!likes.contains("7"));
         assert!(likes.contains("9"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires access to the public music catalogue"]
+    fn public_catalog_and_preview() {
+        let api = Api::guest();
+        assert!(!api.search_landing().unwrap().chart.is_empty());
+        let search = api.search("Chopin", "all").unwrap();
+        assert!(!search.tracks.is_empty());
+        assert!(!search.artists.is_empty());
+        let album = &search.albums.first().expect("public album").id;
+        assert!(!api.album(album).unwrap().1.is_empty());
+        let track = crate::api::parse_track(&serde_json::json!({"id":57703, "title":"preview"})).unwrap();
+        let (_buf, decoded, _) = load_track(&api, &track, 0, false).unwrap();
+        let length = decoded.total_duration().expect("preview length");
+        assert!(length > Duration::ZERO && length <= Duration::from_secs(31));
+        let samples_per_sec = u64::from(decoded.sample_rate()) * u64::from(decoded.channels());
+        let seconds = decoded.count() as f64 / samples_per_sec as f64;
+        assert!(seconds > 0.1 && (length.as_secs_f64() - seconds).abs() < 0.5, "expected {length:?}, decoded {seconds}s");
     }
 
     #[test]

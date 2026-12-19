@@ -1,6 +1,6 @@
 
 import { Theme } from "theme.slint";
-import { Icons, MaterialIcons, Icon, BarButton, Cover, ArtistLinks, ExplicitMark, FadeOnKey, ButtonArea, TextTooltip } from "widgets.slint";
+import { MaterialIcons, Icon, BarButton, Cover, ArtistLinks, ExplicitMark, FadeOnKey, ButtonArea, TextTooltip } from "widgets.slint";
 import { App, Page, T } from "state.slint";
 import { VolumePopup } from "popups.slint";
 
@@ -17,7 +17,8 @@ export component ReactionButton inherits TransportButton {
         : (App.disliked ? MaterialIcons.disliked : MaterialIcons.dislike);
     icon-size: 20px;
     tip: positive ? T.t("Нравится") : T.t("Не нравится");
-    enabled: App.has-track;
+    enabled: App.has-track && !App.guest;
+    visible: !App.guest;
     active: positive ? App.liked : App.disliked;
     animate-like: positive;
     clicked => {
@@ -246,7 +247,7 @@ export component PlayerBar inherits Rectangle {
 
         ReactionButton { }
         TransportButton { height: parent.height; icon: MaterialIcons.previous; tip: T.t("Предыдущая песня"); enabled: App.has-track && App.can-prev; clicked => { App.prev(); } }
-        PlaybackButton { enabled: !App.loading; }
+        PlaybackButton { enabled: !App.loading && !App.startup-loading && (!App.guest || App.has-track); }
         TransportButton { height: parent.height; icon: MaterialIcons.next; tip: T.t("Следующая песня"); enabled: App.has-track; clicked => { App.next(); } }
         ReactionButton { positive: true; }
     }
@@ -422,7 +423,7 @@ export component MiniPlayer inherits Rectangle {
             y: 2px;
             width: 24px;
             height: 24px;
-            icon: Icons.fullscreen;
+            icon: MaterialIcons.fullscreen;
             icon-size: 16px;
             tip: T.t("Развернуть");
             show-tip: false;

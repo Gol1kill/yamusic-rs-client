@@ -195,6 +195,10 @@ export global T {
 
 export global App {
     in-out property <Page> page: Page.wave;
+    in property <bool> preparing;
+    in property <Page> next-page;
+    in property <bool> page-pending;
+    in property <bool> page-progress;
     in property <bool> maximized;
     in property <bool> repaint;
     in property <string> toast;
@@ -281,7 +285,8 @@ export global App {
     in property <string> track-format;
     in property <[WaveSettingGroup]> wave-settings;
     in-out property <bool> wave-settings-open;
-    in property <image> wave-settings-backdrop;
+    in property <bool> wave-settings-failed;
+    callback retry-wave-settings();
     callback close-wave-settings();
     in property <bool> wave-tunable;
     in property <bool> wave-menu;
@@ -333,7 +338,11 @@ export global App {
 
     in property <bool> coll-loading: true;
     in-out property <bool> startup-loading;
-    callback skip-startup();
+    in property <bool> connection-failed;
+    in property <string> connection-reason;
+    callback reconnect();
+    in property <string> page-error;
+    callback retry-page();
     in property <string> likes-subtitle;
     in property <image> likes-cover;
     in property <[TrackItem]> likes-preview;
@@ -558,13 +567,20 @@ export global App {
     in property <bool> translations: true;
 
     in property <bool> logged-out;
+    in property <bool> guest;
+    callback enter-guest();
     in property <string> login-code;
     in property <image> login-qr;
     in property <string> login-error;
     in property <bool> login-account-mode;
     in property <bool> login-account-pending;
     callback login-start();
-    callback login-account();
+    in property <bool> login-setup;
+    in property <bool> login-configure;
+    in property <string> login-redirect;
+    callback login-account(string);
+    callback login-cancel();
+    callback copy-redirect() -> bool;
     callback login-open();
     callback login-copy() -> bool;
     callback account-action(string);

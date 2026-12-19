@@ -1,5 +1,7 @@
 
+#[cfg(not(windows))]
 use crate::config::log;
+#[cfg(any(test, not(windows)))]
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -13,6 +15,7 @@ pub struct Asar {
 }
 
 const MAX_ASAR_ENTRY: u64 = 32 * 1024 * 1024;
+#[cfg(not(windows))]
 const MAX_WEB_ASSET: u64 = 8 * 1024 * 1024;
 
 fn asar_path() -> Option<PathBuf> {
@@ -77,12 +80,16 @@ impl Asar {
     }
 }
 
+#[cfg(any(test, not(windows)))]
 pub enum Source {
     Asar(Asar),
+    #[cfg(not(windows))]
     Web(WebCache),
 }
 
+#[cfg(any(test, not(windows)))]
 impl Source {
+    #[cfg(not(windows))]
     pub fn open() -> Source {
         match Asar::open() {
             Some(a) => Source::Asar(a),
@@ -93,18 +100,22 @@ impl Source {
     pub fn read(&mut self, path: &str) -> Option<Vec<u8>> {
         match self {
             Source::Asar(a) => a.read(path),
+            #[cfg(not(windows))]
             Source::Web(w) => w.read(path),
         }
     }
 }
 
+#[cfg(not(windows))]
 pub struct WebCache {
     dir: PathBuf,
     http: Option<reqwest::blocking::Client>,
 }
 
+#[cfg(not(windows))]
 const WEB_ORIGIN: &str = "https://music.yandex.ru";
 
+#[cfg(not(windows))]
 impl WebCache {
     fn new() -> WebCache {
         WebCache { dir: crate::config::cache_dir().join("assets"), http: None }
@@ -247,10 +258,12 @@ pub fn register_fonts(asar: &mut Source) -> bool {
     ok
 }
 
+#[cfg(any(test, not(windows)))]
 pub struct Sprite {
     src: String,
 }
 
+#[cfg(any(test, not(windows)))]
 impl Sprite {
     pub fn load(asar: &mut Source) -> Option<Sprite> {
         let bytes = asar.read("app/icons/sprite.svg")?;
@@ -300,6 +313,7 @@ impl Sprite {
         ))
     }
 
+    #[cfg(not(windows))]
     pub fn image(&self, id: &str, vars: &HashMap<&str, &str>) -> slint::Image {
         self.svg(id, vars)
             .and_then(|s| slint::Image::load_from_svg_data(s.as_bytes()).ok())

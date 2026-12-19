@@ -1,6 +1,6 @@
 
 import { Theme } from "theme.slint";
-import { Icons, MaterialIcons, Icon, Cover, NavCircle, ScrollBar } from "widgets.slint";
+import { MaterialIcons, Icon, Cover, NavCircle, ScrollBar } from "widgets.slint";
 import { T, App, CardItem } from "state.slint";
 
 export component MyArtistsPage inherits Rectangle {
@@ -71,7 +71,7 @@ export component MyArtistsPage inherits Rectangle {
                     color: Theme.on-surface;
                 }
                 Icon {
-                    source: a.trend == 0 ? Icons.crown : a.trend == 2 ? Icons.chart-up : a.trend == 3 ? Icons.chart-down : a.trend == 4 ? Icons.chart-new : Icons.chart-same;
+                    source: a.trend == 0 ? MaterialIcons.crown : a.trend == 2 ? MaterialIcons.chart-up : a.trend == 3 ? MaterialIcons.chart-down : a.trend == 4 ? MaterialIcons.chart-new : MaterialIcons.chart-same;
                     size: 20px;
                     colorize: a.trend == 0 ? Theme.primary : Theme.on-surface-variant;
                 }

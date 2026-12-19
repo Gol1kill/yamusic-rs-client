@@ -75,6 +75,27 @@ fn landing_block_cover<'a>(def: &BlockDef, block: &'a Block) -> (Option<&'a str>
     }
 }
 
+// Match the strides in ui/landing.slint. A carousel can expose part of
+// the following card. ConcertGrid wraps into full columns instead.
+fn visible_cards(kind: &str, width: f32, height: f32) -> usize {
+    let count = match kind {
+        "CONCERTS_BIG" | "ALBUM_PROMO" | "SIMPLE_ALBUM_PROMO" |
+        "SETS_BY_WAVES" | "WAVES" | "EDITORIAL_WAVES" | "META_TAG_WAVE" => 3,
+        "CONCERTS_GRID" => {
+            let columns = ((width + 16.0) / 202.0).floor().max(1.0) as usize;
+            let rows = ((height - 700.0) / 369.0).ceil().max(1.0) as usize;
+            columns.saturating_mul(rows)
+        }
+        "NEW_RELEASES" | "EDITORIAL_NEW_RELEASES" => (width / 356.0).ceil() as usize,
+        "EDITORIAL_PROMOTIONS" => (width / 372.0).ceil() as usize,
+        "DONATIONS" => 3,
+        "CONTINUE_LISTEN" | "ITEM_LIST" => 12,
+        "IN_STYLE" | "CONCERTS_PERSONAL" | "CONCERTS_TOP" | "VIEWED_CONCERTS" => (width / 202.0).ceil() as usize,
+        _ => (width / 207.0).ceil() as usize,
+    };
+    count.clamp(1, 32)
+}
+
 fn afisha_size(px: u32) -> u32 {
     [100, 200, 400].into_iter().find(|&s| s >= px).unwrap_or(400)
 }
@@ -125,8 +146,10 @@ impl Ctx {
         out
     }
 
-    pub(super) fn startup_landing_covers(&self, net: &Net, page: Page, width: f32) -> Option<Vec<(String, u32)>> {
+    pub(super) fn startup_landing_covers(&self, net: &Net, page: Page, width: f32, key: Option<&str>) -> Option<Vec<(String, u32)>> {
+        let id;
         let skeleton = match page {
+            Page::Landing => { id = format!("skeleton:{}", key?); Some(id.as_str()) }
             Page::Trends => Some("skeleton:main"),
             Page::Nonmusic => Some("skeleton:non_music"),
             Page::Concerts => None,
@@ -153,13 +176,17 @@ impl Ctx {
                 }
             }
         }
-        let max_blocks = if page == Page::Concerts { 2 } else { 3 };
+        // The API can put empty or filtered groups above the first visible
+        // shelves. Include the following release row in the same batch.
+        let max_blocks = if page == Page::Concerts { 2 } else { 6 };
         let defs = self.landing_defs(page, skeleton);
         let blocks = defs.iter().filter_map(|def| Self::landing_key(def).map(|key| (def, net.get(&key))))
             .take(max_blocks).collect::<Vec<_>>();
         if blocks.iter().any(|(_, data)| data.is_none()) {
             return None;
         }
+        let ui = self.ui();
+        let height = ui.window().size().to_logical(ui.window().scale_factor()).height;
         let mut cards = Vec::new();
         for (def, data) in blocks {
             let Some(data) = data.and_then(Result::ok) else { continue };
@@ -172,15 +199,8 @@ impl Ctx {
             for track in block.tracks.iter().take(8) {
                 push(track.cover.as_deref(), 40.0);
             }
-            let width_per_card = match def.kind.as_str() {
-                "CONCERTS_BIG" => 350.0,
-                "CONCERTS_GRID" => 281.0,
-                "SETS_BY_WAVES" | "WAVES" | "EDITORIAL_WAVES" | "META_TAG_WAVE" => 337.0,
-                "MIXES_MUSIC" | "MIXES_GRID" => 131.0,
-                _ => 191.0,
-            };
-            let visible = (width / width_per_card).ceil() as usize;
-            for card in landing_cards(def, block).0.iter().take(visible.clamp(1, 16)) {
+            let visible = visible_cards(&def.kind, width, height);
+            for card in landing_cards(def, block).0.iter().take(visible) {
                 cards.extend(self.landing_card_covers(def, card).into_iter().map(|cover| (cover.url, cover.px)));
             }
         }
@@ -264,9 +284,9 @@ impl Ctx {
                     app.set_landing_loading(true);
                     return;
                 }
-                Some(Err(e)) => {
+                Some(Err(_)) => {
                     app.set_landing_loading(false);
-                    self.toast(format!("Не удалось загрузить страницу: {e}"));
+                    app.set_page_error(crate::i18n::tr("Не удалось загрузить страницу").into());
                     return;
                 }
                 Some(Ok(d)) => Some(d),
@@ -339,6 +359,8 @@ impl Ctx {
         }
 
         let mut pending = 0;
+        let mut failed = 0;
+        let mut loaded = 0;
         for (i, def) in defs.iter().enumerate() {
             let Some(key) = Self::landing_key(def) else { continue };
             if pending >= 6
@@ -349,8 +371,12 @@ impl Ctx {
             }
             match net.get(&key) {
                 None => pending += 1,
-                Some(Err(_)) => self.landing_set(i, def, None),
+                Some(Err(_)) => {
+                    failed += 1;
+                    self.landing_set(i, def, None);
+                }
                 Some(Ok(data)) => {
+                    loaded += 1;
                     let same = LS.with(|l| l.borrow().shown.get(i).and_then(|s| s.clone()).is_some_and(|s| Arc::ptr_eq(&s, &data)));
                     if !same {
                         LS.with(|l| l.borrow_mut().shown[i] = Some(data.clone()));
@@ -360,6 +386,9 @@ impl Ctx {
                     }
                 }
             }
+        }
+        if pending == 0 && failed > 0 && loaded == 0 {
+            app.set_page_error(crate::i18n::tr("Не удалось загрузить страницу").into());
         }
     }
 
@@ -550,16 +579,16 @@ impl Ctx {
             },
             "concert" => sys::open_url(&format!("https://music.yandex.ru/concert/{arg}")),
             "album" | "playlist" if play => self.play_target(target, title),
-            "artist" if play => {
-                let Some(net) = self.st.borrow().net.clone() else { return };
-                net.play_artist(&self.player, arg, title, None);
-                self.start();
-            }
+            "artist" if play => self.play_target(target, title),
             _ => self.open_target(target, title),
         }
     }
 
     pub(super) fn play_target(self: &Rc<Self>, target: &str, title: &str) {
+        self.play_target_from(target, title, None);
+    }
+
+    pub(super) fn play_target_from(self: &Rc<Self>, target: &str, title: &str, start: Option<String>) {
         let (net, request) = {
             let mut st = self.st.borrow_mut();
             let Some(net) = st.net.clone() else { return };
@@ -569,17 +598,27 @@ impl Ctx {
         let (target, title) = (target.to_string(), title.to_string());
         std::thread::spawn(move || {
             let res = match target.split(':').collect::<Vec<_>>().as_slice() {
+                ["artist", id] => net.api.artist_tracks(id).map(|t| (t, ListKind::Artist, id.to_string())),
                 ["album", id] => net.api.album(id).map(|(_, t)| (t, ListKind::Album, id.to_string())),
                 ["playlist", uid, kind] => net.api.playlist(uid, kind).map(|(_, t)| (t, ListKind::Playlist, format!("{uid}:{kind}"))),
                 _ => return,
             };
             let _ = slint::invoke_from_event_loop(move || {
                 with_ctx(|c| {
-                    if c.st.borrow().play_target_request != request {
+                    if !c.session_is_current(&net) || c.st.borrow().play_target_request != request {
                         return;
                     }
                     match res {
-                        Ok((tracks, kind, id)) => c.play_tracks(tracks, 0, kind, &id, &title),
+                        Ok((tracks, kind, id)) => {
+                            let index = match start {
+                                Some(key) => match tracks.iter().position(|t| t.id == key) {
+                                    Some(index) => index,
+                                    None => return c.toast("Выбранный трек не найден в списке исполнителя"),
+                                },
+                                None => 0,
+                            };
+                            c.play_tracks(tracks, index, kind, &id, &title);
+                        }
                         Err(e) => c.toast(format!("Не удалось включить: {e}")),
                     }
                 })
@@ -677,9 +716,9 @@ impl Ctx {
         let Some(net) = self.st.borrow().net.clone() else { return };
         match net.get("lblock:CHART_TRACKS|/landing3/chart") {
             None => app.set_chart_loading(true),
-            Some(Err(e)) => {
+            Some(Err(_)) => {
                 app.set_chart_loading(false);
-                self.toast(format!("Не удалось загрузить чарт: {e}"));
+                app.set_page_error(crate::i18n::tr("Не удалось загрузить чарт").into());
             }
             Some(Ok(data)) => {
                 app.set_chart_loading(false);
@@ -687,25 +726,12 @@ impl Ctx {
                     return;
                 }
                 let Data::Block(b) = &*data else { return };
-                let rows = Rc::new(VecModel::from(
-                    b.tracks
-                        .iter()
-                        .zip(b.chart.iter())
-                        .map(|(t, (pos, trend))| ChartRow { item: self.track_item(t), pos: pos.to_string().into(), trend: *trend })
-                        .collect::<Vec<_>>(),
-                ));
-                for (k, t) in b.tracks.iter().enumerate() {
-                    let Some(uri) = t.cover.as_deref() else { continue };
-                    let size = self.size_for(40.0);
-                    let m = rows.clone();
-                    self.images.get_cancellable(&crate::api::pic(uri, size), size, move |img| {
-                        if let Some(mut r) = m.row_data(k) {
-                            r.item.cover = img.clone();
-                            m.set_row_data(k, r);
-                        }
-                    });
-                }
-                app.set_chart_rows(ModelRc::from(rows));
+                let rows = b.tracks.iter().zip(&b.chart).map(|(track, (pos, trend))| {
+                    let row = ChartRow { item: self.track_item(track), pos: pos.to_string().into(), trend: *trend };
+                    let cover = self.cover(track.cover.as_deref(), 40.0, |row: &mut ChartRow, img| row.item.cover = img);
+                    (row, cover.into_iter().collect())
+                }).collect();
+                app.set_chart_rows(ModelRc::from(CoverModel::new(&self.images, rows)));
                 LS.with(|l| {
                     let mut l = l.borrow_mut();
                     l.chart_shown = Some(data.clone());
@@ -724,17 +750,14 @@ impl Ctx {
     }
 }
 
-pub(super) fn load_concert_assets(app: &App) {
-    let mut asar = crate::assets::Source::open();
-    let dir = "app/_next/static/media";
-    let path_of = |svg: &str| -> Option<String> {
-        let i = svg.find(" d=\"")? + 4;
-        let j = svg[i..].find('"')? + i;
-        Some(svg[i..j].to_string())
-    };
-    if let Some(a) = crate::assets::Asar::open() {
-        let names = a.list(dir);
-        drop(a);
+pub(super) fn load_concert_assets(weak: slint::Weak<AppWindow>) {
+    std::thread::spawn(move || {
+        let Some(mut asar) = crate::assets::Asar::open() else { return };
+        let mut mask = None;
+        let mut mask_top = None;
+        let dir = "app/_next/static/media";
+        let path_of = |svg: &str| svg.split_once(" d=\"")?.1.split_once('"').map(|(path, _)| path.to_string());
+        let names = asar.list(dir);
         for name in names {
             let small = name.starts_with("mask.") && name.ends_with(".svg");
             let top = name.starts_with("top-concerts-mask.") && name.ends_with(".svg");
@@ -745,15 +768,20 @@ pub(super) fn load_concert_assets(app: &App) {
             let svg = String::from_utf8_lossy(&bytes);
             if top {
                 if let Some(p) = path_of(&svg) {
-                    app.set_concert_mask_top(p.into());
+                    mask_top = Some(p);
                 }
             } else if svg.contains("width=\"164\"") {
                 if let Some(p) = path_of(&svg) {
-                    app.set_concert_mask(p.into());
+                    mask = Some(p);
                 }
             }
         }
-    }
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            let app = ui.global::<App>();
+            if let Some(path) = mask_top { app.set_concert_mask_top(path.into()); }
+            if let Some(path) = mask { app.set_concert_mask(path.into()); }
+        });
+    });
 }
 
 pub(super) fn register(app: &App) {
@@ -777,4 +805,15 @@ pub(super) fn register(app: &App) {
             c.like(t);
         })
     });
+}
+
+#[test]
+fn cover_batch_includes_the_last_concert_column_and_partial_releases() {
+    assert_eq!(visible_cards("CONCERTS_BIG", 650.0, 640.0), 3);
+    assert_eq!(visible_cards("CONCERTS_GRID", 970.0, 800.0), 4);
+    assert_eq!(visible_cards("CONCERTS_GRID", 1370.0, 960.0), 6);
+    assert_eq!(visible_cards("CONCERTS_GRID", 1370.0, 1200.0), 12);
+    assert_eq!(visible_cards("NEW_RELEASES", 970.0, 800.0), 3);
+    assert_eq!(visible_cards("NEW_RELEASES", 1370.0, 960.0), 4);
+    assert_eq!(visible_cards("CARDS", 650.0, 640.0), 4);
 }

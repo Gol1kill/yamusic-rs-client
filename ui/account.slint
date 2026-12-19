@@ -1,7 +1,7 @@
 
 import { Theme } from "theme.slint";
 import { ColorSettings } from "theme_settings.slint";
-import { Icons, MaterialIcons, Icon, Cover, NavCircle, PillButton, ScrollBar, ButtonArea, MaterialSwitch, SoftPanel } from "widgets.slint";
+import { MaterialIcons, Icon, Cover, NavCircle, PillButton, ScrollBar, ButtonArea, MaterialSwitch, SoftPanel } from "widgets.slint";
 import { T, App } from "state.slint";
 
 component IdRow inherits Rectangle {
@@ -162,7 +162,7 @@ export component AccountMenu inherits Rectangle {
             y: 383px;
             width: 296px;
             ink: ink;
-            icon: Icons.explicit;
+            icon: MaterialIcons.explicit;
             text: T.t("Треки 18+");
             clicked => { root.act("explicit"); }
             MaterialSwitch { x: parent.width - 16px - self.width; on: App.allow-explicit; }
@@ -314,30 +314,39 @@ component ModeOption inherits Rectangle {
 }
 
 export component SettingsPage inherits Rectangle {
+    private property <bool> wide: root.width >= 1060px;
+    private property <length> gap: 20px;
+    private property <length> column: wide ? min(680px, (root.width - 48px - gap) / 2)
+        : min(780px, root.width - 48px);
+    private property <length> inset: (root.width - (wide ? 2 * column + gap : column)) / 2;
+
+    if App.can-step-back: NavCircle {
+        x: root.inset;
+        y: 25px;
+        icon: MaterialIcons.back;
+        label: T.t("Назад");
+        clicked => { App.go-back(); }
+    }
+    Text {
+        x: root.inset + (App.can-step-back ? 48px : 0px);
+        y: 20px;
+        height: 42px;
+        text: T.t("Настройки");
+        vertical-alignment: center;
+        font-size: Theme.font-size-headline-xl;
+        font-weight: 700;
+        color: Theme.on-surface;
+    }
     flick := Flickable {
-        content-height: list.y + list.preferred-height + 40px;
-        if App.can-step-back: NavCircle {
-            x: 24px;
-            y: 24px;
-            icon: MaterialIcons.back;
-            label: T.t("Назад");
-            clicked => { App.go-back(); }
-        }
-        Text {
-            x: App.can-step-back ? 72px : 24px;
-            y: 24px;
-            height: 42px;
-            text: T.t("Настройки");
-            vertical-alignment: center;
-            font-size: 34px;
-            font-weight: 700;
-            color: Theme.on-surface;
-        }
-        list := VerticalLayout {
-            x: 24px;
-            y: 84px;
-            width: min(660px, parent.width - 48px);
-            spacing: 12px;
+        y: 80px;
+        height: root.height - self.y;
+        content-height: max(general.preferred-height, playback.y + playback.preferred-height) + 32px;
+        general := VerticalLayout {
+            x: root.inset;
+            y: 0;
+            width: root.column;
+            height: self.preferred-height;
+            spacing: 14px;
             alignment: start;
             ColorSettings { }
             SettingsSection {
@@ -345,16 +354,11 @@ export component SettingsPage inherits Rectangle {
                 SettingItem { title: T.t("Очистить память"); bottom-radius: 6px; clicked => { App.setting("clear"); } }
                 SettingItem { title: T.t("Горячие клавиши"); top-radius: 6px; clicked => { App.shortcuts-open = true; } }
             }
-            SettingsSection {
+            if !App.guest: SettingsSection {
                 title: T.t("Разделы боковой панели");
                 SettingItem { title: T.t("Для вас и Тренды"); bottom-radius: 6px; toggle: true; on: !App.hide-nav-trends; clicked => { App.setting("nav-trends"); } }
                 SettingItem { title: T.t("Концерты"); top-radius: 6px; bottom-radius: 6px; toggle: true; on: !App.hide-nav-concerts; clicked => { App.setting("nav-concerts"); } }
                 SettingItem { title: T.t("Книги и подкасты"); top-radius: 6px; toggle: true; on: !App.hide-nav-nonmusic; clicked => { App.setting("nav-nonmusic"); } }
-            }
-            SettingItem {
-                title: T.t("Эквалайзер");
-                desc: App.eq-on ? T.t("Включен") : T.t("Выключен");
-                clicked => { App.eq-open = true; }
             }
             VerticalLayout {
                 spacing: 16px;
@@ -379,51 +383,76 @@ export component SettingsPage inherits Rectangle {
                     clicked => { App.setting("mode:lite"); }
                 }
             }
-            SettingItem {
+            if !App.guest: SettingItem {
                 title: T.t("Движение волны");
                 desc: T.t("Пятно «Моей волны» откликается на музыку. Нагружает процессор");
                 toggle: true;
                 on: App.wave-motion;
                 clicked => { App.setting("wave-motion"); }
             }
-            SettingItem {
-                title: T.t("Логарифмическая громкость");
-                desc: T.t("Громкость меняется ровнее на слух, тихие уровни настраиваются точнее");
-                toggle: true;
-                on: App.log-volume;
-                clicked => { App.setting("log-volume"); }
-            }
-            SettingItem {
-                title: T.t("Плавный переход между треками");
-                desc: T.t("Конец трека затихает, а следующий звучит поверх него");
-                toggle: true;
-                on: App.crossfade;
-                clicked => { App.setting("crossfade"); }
-            }
-            SettingItem {
-                title: T.t("Папка для скачивания");
-                desc: App.download-dir;
-                enabled: !App.download-picker-open;
-                clicked => { App.setting("download-dir"); }
-            }
-            SettingItem {
-                title: T.t("Скачивать в FLAC");
-                desc: T.t("Без потерь, если у трека есть такая версия. Если нет, скачается MP3");
-                toggle: true;
-                on: App.download-flac;
-                clicked => { App.setting("download-flac"); }
-            }
             if App.hidden-blocks != "": SettingItem {
                 title: T.t("Вернуть скрытые блоки");
                 desc: App.hidden-blocks;
                 clicked => { App.setting("hidden-blocks"); }
             }
-            SettingItem {
+        }
+        playback := VerticalLayout {
+            x: root.inset + (root.wide ? root.column + root.gap : 0px);
+            y: root.wide ? 0px : general.preferred-height + 14px;
+            width: root.column;
+            height: self.preferred-height;
+            spacing: 14px;
+            alignment: start;
+            SettingsSection {
+                title: T.t("Воспроизведение");
+                SettingItem {
+                    bottom-radius: 6px;
+                    title: T.t("Эквалайзер");
+                    desc: App.eq-on ? T.t("Включен") : T.t("Выключен");
+                    clicked => { App.eq-open = true; }
+                }
+                SettingItem {
+                    top-radius: 6px;
+                    bottom-radius: 6px;
+                    title: T.t("Логарифмическая громкость");
+                    desc: T.t("Громкость меняется ровнее на слух, тихие уровни настраиваются точнее");
+                    toggle: true;
+                    on: App.log-volume;
+                    clicked => { App.setting("log-volume"); }
+                }
+                SettingItem {
+                    top-radius: 6px;
+                    title: T.t("Плавный переход между треками");
+                    desc: T.t("Конец трека затихает, а следующий звучит поверх него");
+                    toggle: true;
+                    on: App.crossfade;
+                    clicked => { App.setting("crossfade"); }
+                }
+            }
+            if !App.guest: SettingItem {
                 title: T.t("Меньше ИИ");
                 desc: T.t("В рекомендациях будет реже встречаться музыка, созданная с помощью ИИ");
                 toggle: true;
                 on: App.less-ai;
                 clicked => { App.setting("less-ai"); }
+            }
+            if !App.guest: SettingsSection {
+                title: T.t("Загрузки");
+                SettingItem {
+                    bottom-radius: 6px;
+                    title: T.t("Папка для скачивания");
+                    desc: App.download-dir;
+                    enabled: !App.download-picker-open;
+                    clicked => { App.setting("download-dir"); }
+                }
+                SettingItem {
+                    top-radius: 6px;
+                    title: T.t("Скачивать в FLAC");
+                    desc: T.t("Без потерь, если у трека есть такая версия. Если нет, скачается MP3");
+                    toggle: true;
+                    on: App.download-flac;
+                    clicked => { App.setting("download-flac"); }
+                }
             }
             VerticalLayout {
                 spacing: 8px;
@@ -474,7 +503,7 @@ export component SettingsPage inherits Rectangle {
                 clicked => { App.setting("releases"); }
             }
             SettingItem {
-                title: T.t("Выйти из аккаунта");
+                title: App.guest ? T.t("Войти в Яндекс ID") : T.t("Выйти из аккаунта");
                 desc: App.login;
                 clicked => { App.setting("logout"); }
             }
@@ -486,165 +515,9 @@ export component SettingsPage inherits Rectangle {
         }
     }
     ScrollBar {
+        y: flick.y;
+        height: flick.height;
         content-y <=> flick.content-y;
         content-height: flick.content-height;
-    }
-}
-
-export component LoginScreen inherits Rectangle {
-    background: Theme.surface;
-    property <bool> ready: App.login-code != "";
-    property <bool> show-qr: ready && App.login-qr.width > 0;
-    property <bool> copied;
-    property <string> current-code: App.login-code;
-    changed current-code => { root.copied = false; }
-
-    Timer {
-        interval: 1800ms;
-        running: root.copied;
-        triggered => { root.copied = false; }
-    }
-    TouchArea { }
-
-    panel := Rectangle {
-        width: min(parent.width - 48px, 684px);
-        height: card.preferred-height + 56px;
-        border-radius: 28px;
-        background: Theme.surface-container;
-
-        card := VerticalLayout {
-            x: 28px;
-            y: 28px;
-            width: parent.width - 56px;
-            height: self.preferred-height;
-            spacing: 20px;
-            alignment: start;
-
-            HorizontalLayout {
-                height: 40px;
-                alignment: start;
-                spacing: 12px;
-                Image {
-                    width: 40px;
-                    height: 40px;
-                    source: Theme.logo;
-                }
-                Text {
-                    text: T.t("Войдите в Яндекс Музыку");
-                    vertical-alignment: center;
-                    overflow: elide;
-                    font-size: 28px;
-                    font-weight: 650;
-                    color: Theme.on-surface;
-                }
-            }
-
-            if root.ready: HorizontalLayout {
-                height: 204px;
-                spacing: 24px;
-                if root.show-qr: Rectangle {
-                    width: 204px;
-                    height: 204px;
-                    border-radius: 20px;
-                    background: white;
-                    Image {
-                        width: 192px;
-                        height: 192px;
-                        source: App.login-qr;
-                        image-rendering: pixelated;
-                        accessible-label: T.t("QR-код для входа в Яндекс ID");
-                    }
-                }
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 10px;
-                    alignment: center;
-                    Text {
-                        text: root.show-qr
-                            ? T.t("Отсканируйте QR-код камерой телефона и введите этот код на странице Яндекс ID.")
-                            : T.t("Откройте страницу Яндекс ID в браузере и введите этот код.");
-                        wrap: word-wrap;
-                        font-size: Theme.font-size-label-l;
-                        color: Theme.on-surface-variant;
-                    }
-                    Rectangle {
-                        height: 62px;
-                        border-radius: 16px;
-                        background: Theme.primary-container;
-                        Text {
-                            width: parent.width - 24px;
-                            text: App.login-code;
-                            overflow: elide;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            font-size: 32px;
-                            font-weight: 650;
-                            color: Theme.on-primary-container;
-                        }
-                    }
-                    HorizontalLayout {
-                        height: 42px;
-                        alignment: start;
-                        spacing: 8px;
-                        PillButton {
-                            primary: true;
-                            text: T.t("Открыть в браузере");
-                            clicked => { App.login-open(); }
-                        }
-                        PillButton {
-                            text: T.t("Скопировать код");
-                            clicked => { root.copied = App.login-copy(); }
-                        }
-                    }
-                }
-            }
-            if root.ready: Text {
-                text: root.copied ? T.t("Код скопирован") : T.t("После подтверждения приложение войдёт автоматически.");
-                font-size: Theme.font-size-label-m;
-                color: Theme.on-surface-variant;
-                wrap: word-wrap;
-            }
-
-            if App.login-account-mode: Text {
-                text: App.login-error != "" ? App.login-error : App.login-account-pending
-                    ? T.t("Подтвердите вход в Яндекс ID и вернитесь в приложение.")
-                    : T.t("Откроется Яндекс ID. После подтверждения приложение войдёт автоматически.");
-                wrap: word-wrap;
-                font-size: Theme.font-size-label-l;
-                color: App.login-error != "" ? Theme.error : Theme.on-surface-variant;
-            }
-            if App.login-account-mode: HorizontalLayout {
-                alignment: start;
-                PillButton {
-                    primary: true;
-                    enabled: !App.login-account-pending;
-                    text: T.t("Войти через Яндекс ID");
-                    clicked => { App.login-account(); }
-                }
-            }
-            if !App.login-account-mode && !root.ready: Text {
-                text: App.login-error != "" ? App.login-error : T.t("Получаем код для входа…");
-                font-size: Theme.font-size-label-l;
-                color: App.login-error != "" ? Theme.error : Theme.on-surface-variant;
-                wrap: word-wrap;
-            }
-            if !App.login-account-mode && !root.ready && App.login-error != "": HorizontalLayout {
-                alignment: start;
-                PillButton {
-                    primary: true;
-                    text: T.t("Получить новый код");
-                    clicked => { App.login-start(); }
-                }
-            }
-        }
-    }
-
-    Text {
-        y: parent.height - self.height - 24px;
-        width: parent.width;
-        text: App.app-name + " · неофициальный клиент";
-        horizontal-alignment: center;
-        font-size: Theme.font-size-label-s;
-        color: Theme.on-surface-variant;
     }
 }
